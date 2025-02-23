@@ -1,4 +1,7 @@
 import cv2 as cv
+import numpy as np
+from keras.utils import img_to_array
+
 
 class ImageService:
 
@@ -18,7 +21,19 @@ class ImageService:
     def grayscale_to_rgb(self, grayscale):
         return cv.cvtColor(grayscale, cv.COLOR_GRAY2RGB)
 
-    def load_tf_image(self, path):
+    def normalized_to_binary_image(self, normalized_image):
+        binary_mask = (normalized_image > 0.5).astype(np.uint8)
+        binary_mask *= 255
+
+        return binary_mask
+
+    def grayscale_to_normalized(self, grayscale):
+        img = img_to_array(grayscale) / 255.0
+
+        return img
+
+    def create_empty_grayscale_image(self, width, height):
+        return np.zeros((height, width), dtype=np.uint8)
 
     def save_image(self, image, file_path):
         cv.imwrite(file_path, image)
