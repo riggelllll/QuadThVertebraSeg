@@ -21,11 +21,11 @@ class ImageService:
     def grayscale_to_rgb(self, grayscale):
         return cv.cvtColor(grayscale, cv.COLOR_GRAY2RGB)
 
-    def normalized_to_binary_image(self, normalized_image):
+    def normalized_to_grayscale(self, normalized_image):
         binary_mask = (normalized_image > 0.5).astype(np.uint8)
         binary_mask *= 255
 
-        return binary_mask
+        return np.squeeze(binary_mask)
 
     def grayscale_to_normalized(self, grayscale):
         img = img_to_array(grayscale) / 255.0
@@ -37,5 +37,8 @@ class ImageService:
 
     def save_image(self, image, file_path):
         cv.imwrite(file_path, image)
-    def say_hello(self):
-        return "Hello"
+
+    def show_image(self, image, window_name):
+        cv.imshow(window_name, image)
+        cv.waitKey(0)
+        cv.destroyAllWindows()
