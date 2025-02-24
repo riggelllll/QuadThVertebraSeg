@@ -2,6 +2,8 @@ import cv2 as cv
 import numpy as np
 from keras.utils import img_to_array
 
+from src.utils.array_util import array_to_np_array
+
 
 class ImageService:
 
@@ -31,6 +33,17 @@ class ImageService:
         img = img_to_array(grayscale) / 255.0
 
         return img
+
+    def load_normalized_images_from_paths(self, images_paths) -> np.array:
+        res = []
+        for path in images_paths:
+            grayscale = self.load_grayscale_image(path)
+            normalized = self.grayscale_to_normalized(grayscale)
+
+            res.append(normalized)
+
+        return array_to_np_array(res)
+
 
     def create_empty_grayscale_image(self, width, height):
         return np.zeros((height, width), dtype=np.uint8)

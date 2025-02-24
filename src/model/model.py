@@ -71,5 +71,5 @@ class Model:
     def add_weights(self, path):
         self.__model.load_weights(path)
 
-    def get_predictions(self, normalized_images: np.array):
+    def predict_and_get(self, normalized_images: np.array):
         return self.__model.predict(normalized_images, batch_size=2)
