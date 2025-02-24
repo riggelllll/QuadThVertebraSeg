@@ -29,6 +29,14 @@ class ImageService:
 
         return np.squeeze(binary_mask)
 
+    def normalized_list_to_grayscale_list(self, normalized_list):
+        res = []
+        for normalized in normalized_list:
+            grayscale = self.normalized_to_grayscale(normalized)
+            res.append(grayscale)
+
+        return res
+
     def grayscale_to_normalized(self, grayscale):
         img = img_to_array(grayscale) / 255.0
 

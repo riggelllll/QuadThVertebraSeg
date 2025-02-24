@@ -21,7 +21,7 @@ step_1_ensemble.create()
 step_1_test_normalized_images = image_service.load_normalized_images_from_paths(step_1_test_images_file_paths.get_list_paths())
 
 step_1_predictions = step_1_ensemble.predict_and_get(step_1_test_normalized_images)
-step_1_avg = get_combined_images_using_threshold_averaging(step_1_predictions, 0.5)
+step_1_avg = get_combined_images_using_threshold_averaging(step_1_predictions, 128)
 
 for image in step_1_avg:
     image_service.show_image(image, "Image")

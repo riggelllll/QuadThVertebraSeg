@@ -1,5 +1,6 @@
 import numpy as np
 
+from src.image.image_service import ImageService
 from src.model.model import Model
 from src.utils.array_util import array_to_np_array, merge_arrays
 
@@ -11,6 +12,7 @@ class Ensemble:
         self.model_shape = model_shape
         self.num_of_classes = num_of_classes
         self.models = []
+        self.image_service = ImageService()
 
     def create(self):
         for i in range(self.number_of_models):
@@ -31,8 +33,9 @@ class Ensemble:
         all_predictions = []
 
         for model in self.models:
-            predictions = model.predict_and_get(normalized_images)
-            all_predictions.append(predictions)
+            normalized_predictions = model.predict_and_get(normalized_images)
+            grayscale_predictions = self.image_service.normalized_list_to_grayscale_list(normalized_predictions)
+            all_predictions.append(grayscale_predictions)
 
         merged = merge_arrays(all_predictions)
 
