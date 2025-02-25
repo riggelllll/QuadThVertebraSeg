@@ -52,6 +52,15 @@ class ImageService:
 
         return array_to_np_array(res)
 
+    def resize_and_get_normalized_images_from_grayscale_images(self, grayscale_images, image_shape):
+        normalized_images = []
+
+        for grayscale in grayscale_images:
+            resized = self.resize_image(grayscale, image_shape)
+            normalized = self.grayscale_to_normalized(resized)
+            normalized_images.append(normalized)
+
+        return normalized_images
 
     def create_empty_grayscale_image(self, width, height):
         return np.zeros((height, width), dtype=np.uint8)
