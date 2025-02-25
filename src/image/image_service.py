@@ -59,6 +59,9 @@ class ImageService:
     def save_image(self, image, file_path):
         cv.imwrite(file_path, image)
 
+    def resize_image(self, image, image_shape):
+        return cv.resize(image.copy(), image_shape)
+
     def show_image(self, image, window_name):
         cv.imshow(window_name, image)
         cv.waitKey(0)
