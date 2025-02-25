@@ -4,7 +4,7 @@ VertebraSeg is a Python UI app created to determine diagnostic parameters of the
 
 ## Installation
 
-
+Copy weights to folders inside /weights
 
 
 ## License
