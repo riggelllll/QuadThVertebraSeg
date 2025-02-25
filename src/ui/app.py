@@ -1,0 +1,630 @@
+import gc
+import os
+import tkinter as tk
+from tkinter import Menu, filedialog
+
+from PIL import Image, ImageTk
+from keras import backend as K
+
+from src.ensembles.averaging_threshold_types import AveragingThresholdTypes
+from src.ensembles.ensemble import Ensemble
+from src.ensembles.ensemble_methods import get_refinement_mask, get_combined_image_using_threshold_averaging, \
+    get_combined_image_using_union, get_combined_image_using_shape_averaging
+from src.image.image_service import ImageService
+from src.ui.averaging_types import AveragingTypes
+from src.utils.file_paths import FilePaths
+
+
+class App:
+
+    STEP_1 = 1
+    STEP_2 = 2
+    STEP_3 = 3
+    STEP_4 = 4
+    STEP_5 = 5
+    STEP_6 = 6
+    STEP_7 = 7
+    STEP_8 = 8
+    STEP_9 = 9
+    STEP_10 = 10
+    STEP_11 = 11
+
+    WEIGHTS_STEP_1 = "../weights/step_1"
+    WEIGHTS_STEP_2 = "../weights/step_2"
+    WEIGHTS_STEP_3 = "../weights/step_3"
+    WEIGHTS_STEP_4 = "../weights/step_4"
+    WEIGHTS_STEP_5 = "../weights/step_5"
+    WEIGHTS_STEP_6 = "../weights/step_6"
+    WEIGHTS_STEP_7 = "../weights/step_7"
+
+    OUTPUT_ROOT_FOLDER = "output"
+
+    INPUT_SHAPE = (512, 512, 1)
+    NUM_OF_CLASSES = 1
+
+    NUM_MODELS_IN_ENSEMBLE = 10
+
+
+    INDEX_DISTANCE_COEFFICIENT = 2.5
+
+
+
+    def __init__(self, window_width, window_height) -> None:
+        self.window_width = window_width
+        self.window_height = window_height
+
+        self.image_service = ImageService()
+
+        self.micro_th_coefficients = [1.9, 1.7]
+
+        self.averaging_modes_for_steps = {
+            self.STEP_1: AveragingTypes.AVERAGING_THRESHOLD_1_2,
+            self.STEP_2: AveragingTypes.AVERAGING_THRESHOLD_1_2,
+            self.STEP_3: AveragingTypes.AVERAGING_THRESHOLD_1_2,
+            self.STEP_4: AveragingTypes.AVERAGING_THRESHOLD_1_2,
+            self.STEP_5: AveragingTypes.AVERAGING_THRESHOLD_1_2,
+            self.STEP_6: AveragingTypes.AVERAGING_THRESHOLD_1_2,
+            self.STEP_7: AveragingTypes.AVERAGING_THRESHOLD_1_2
+        }
+
+        self.refinement_using_for_steps = {
+            self.STEP_1: False,
+            self.STEP_2: False,
+            self.STEP_3: False,
+            self.STEP_4: False,
+            self.STEP_5: False,
+            self.STEP_6: False,
+            self.STEP_7: False
+        }
+
+        self.step_1_grayscale_predictions = None
+        self.step_2_grayscale_predictions = None
+        self.step_3_grayscale_predictions = None
+        self.step_4_grayscale_predictions = None
+        self.step_5_grayscale_predictions = None
+        self.step_6_grayscale_predictions = None
+        self.step_7_grayscale_predictions = None
+        self.step_8_grayscale_predictions = None
+        self.step_9_grayscale_predictions = None
+        self.step_10_grayscale_predictions = None
+        self.step_1_avg = []
+        self.step_1_cut = []
+        self.step_2_avg = []
+        self.step_2_cut = []
+        self.step_3_avg = []
+        self.step_4_avg = []
+        self.step_5_avg = []
+        self.step_6_avg = []
+        self.step_7_avg = []
+        self.step_8_avg = []
+        self.step_9_avg = []
+        self.step_10_avg = []
+
+        self.step_7_cut = []
+        self.step_8_cut = []
+        self.step_9_cut = []
+        self.step_10_cut = []
+
+        self.middle_lines = []
+        self.th_8_centers = None
+        self.th_9_centers = None
+        self.th_10_centers = None
+        self.th_11_centers = None
+
+        self.step_1_cut_centers = []
+        self.step_2_cut_middle_lines = []
+
+        self.active_image_name_index = 0
+
+        self.input_files = FilePaths()
+        self.input_images = []
+        self.input_images_size = 0
+
+        self.step_1_weights_file_paths = FilePaths()
+        self.step_2_weights_file_paths = FilePaths()
+        self.step_3_weights_file_paths = FilePaths()
+        self.step_4_weights_file_paths = FilePaths()
+        self.step_5_weights_file_paths = FilePaths()
+        self.step_6_weights_file_paths = FilePaths()
+        self.step_7_weights_file_paths = FilePaths()
+
+        self.step_1_ensemble = None
+        self.step_2_ensemble = None
+        self.step_3_ensemble = None
+        self.step_4_ensemble = None
+        self.step_5_ensemble = None
+        self.step_6_ensemble = None
+        self.step_7_ensemble = None
+
+
+        ###TKINTER UI Elements
+        self.root = tk.Tk()
+        self.menu_bar = Menu(self.root)
+        self.file_menu = Menu(self.menu_bar, tearoff=0)
+        self.averaging_menu = Menu(self.menu_bar, tearoff=0)
+        self.reference_menu = Menu(self.menu_bar, tearoff=0)
+        self.listbox_for_images_names = tk.Listbox(self.root, width=30, height=20)
+        self.image_view = tk.Label(self.root, width=512, height=512)
+        self.execute_button = tk.Button(self.root, text="Execute", command=self.__on_execute_button_click_command)
+        self.tabs_frame = tk.Frame(self.root)
+        self.tab0_button = tk.Button(self.tabs_frame, text="Step 0", command=lambda: (self.__set_active_tab(self.tab0_button), self.__show_image(self.input_images[self.active_image_name_index])))
+        self.tab1_button = tk.Button(self.tabs_frame, text="Step 1", command=lambda: (self.__set_active_tab(self.tab1_button), self.__show_image(self.step_1_avg[self.active_image_name_index])))
+        self.tab1_5_button = tk.Button(self.tabs_frame, text="Step 1.5", command=lambda: (self.__set_active_tab(self.tab1_5_button), self.__show_image(self.step_1_cut[self.active_image_name_index])))
+        self.tab2_button = tk.Button(self.tabs_frame, text="Step 2", command=lambda: (self.__set_active_tab(self.tab2_button), self.__show_image(self.step_2_avg[self.active_image_name_index])))
+        self.tab2_5_button = tk.Button(self.tabs_frame, text="Step 2.5", command=lambda: (self.__set_active_tab(self.tab2_5_button), self.__show_image(self.step_2_cut[self.active_image_name_index])))
+        self.tab3_button = tk.Button(self.tabs_frame, text="Step 3", command=lambda: (self.__set_active_tab(self.tab3_button), self.__show_image(self.step_3_avg[self.active_image_name_index])))
+        self.tab4_button = tk.Button(self.tabs_frame, text="Step 4", command=lambda: (self.__set_active_tab(self.tab4_button), self.__show_image(self.step_4_avg[self.active_image_name_index])))
+        self.tab5_button = tk.Button(self.tabs_frame, text="Step 5", command=lambda: (self.__set_active_tab(self.tab5_button), self.__show_image(self.step_5_avg[self.active_image_name_index])))
+        self.tab6_button = tk.Button(self.tabs_frame, text="Step 6", command=lambda: (self.__set_active_tab(self.tab6_button), self.__show_image(self.step_6_avg[self.active_image_name_index])))
+        self.tab7_button = tk.Button(self.tabs_frame, text="Step 7", command=lambda: (self.__set_active_tab(self.tab7_button), self.__show_image(self.step_7_avg[self.active_image_name_index])))
+        self.tab8_button = tk.Button(self.tabs_frame, text="Step 8", command=lambda: (self.__set_active_tab(self.tab8_button), self.__show_image(self.step_8_avg[self.active_image_name_index])))
+        self.tab9_button = tk.Button(self.tabs_frame, text="Step 9", command=lambda: (self.__set_active_tab(self.tab9_button), self.__show_image(self.step_9_avg[self.active_image_name_index])))
+        self.tab10_button = tk.Button(self.tabs_frame, text="Step 10", command=lambda: (self.__set_active_tab(self.tab10_button), self.__show_image(self.step_10_avg[self.active_image_name_index])))
+        self.active_button = self.tab0_button
+
+    def run(self):
+        self.__init_weights_paths()
+        self.__create_ui()
+
+    def __create_ui(self):
+        self.__create_main_window()
+        self.__create_menus()
+        self.__create_listbox_for_images_names()
+        self.__create_image_view()
+        self.__create_execute_button()
+        self.__create_tabs()
+
+        self.root.mainloop()
+
+
+    def __create_main_window(self):
+        self.root.title("QuadVertebraSeg")
+        self.root.geometry(f"{self.window_width}x{self.window_height}")
+
+    def __create_menus(self):
+        self.__create_file_menu()
+        self.__create_averaging_menu()
+        self.__create_reference_menu()
+
+        self.root.config(menu=self.menu_bar)
+
+    def __create_file_menu(self):
+        self.file_menu.add_command(label="Open", command=self.__open_images_command)
+        self.file_menu.add_command(label="Reset", command=self.__reset_command)
+        self.file_menu.add_command(label="Exit", command=self.__close_app_command)
+        self.menu_bar.add_cascade(label="File", menu=self.file_menu)
+
+    def __create_averaging_menu(self):
+        self.averaging_menu.add_command(label="Choose methods", command=self.__show_averaging_modal)
+        self.menu_bar.add_cascade(label="Averaging", menu=self.averaging_menu)
+
+    def __create_reference_menu(self):
+        self.reference_menu.add_command(label="Info", command=self.__info_command)
+        self.menu_bar.add_cascade(label="Reference", menu=self.reference_menu)
+
+    def __create_listbox_for_images_names(self):
+        self.listbox_for_images_names.place(x=0, y=0)
+        self.listbox_for_images_names.bind("<<ListboxSelect>>", self.__on_image_name_select)
+
+    def __create_image_view(self):
+        self.image_view.place(relx=0.5, rely=0.5, anchor="center")
+
+    def __create_execute_button(self):
+        self.execute_button.place(relx=0.5, rely=1.0, y=-50, anchor="s")
+
+    def __create_tabs(self):
+        self.tabs_frame.pack(side="top", pady=10)
+
+        self.__style_button(self.tab0_button, active=True)
+        self.tab0_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab1_button)
+        self.tab1_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab1_5_button)
+        self.tab1_5_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab2_button)
+        self.tab2_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab2_5_button)
+        self.tab2_5_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab3_button)
+        self.tab3_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab4_button)
+        self.tab4_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab5_button)
+        self.tab5_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab6_button)
+        self.tab6_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab7_button)
+        self.tab7_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab8_button)
+        self.tab8_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab9_button)
+        self.tab9_button.pack(side="left", padx=5, pady=5)
+
+        self.__style_button(self.tab10_button)
+        self.tab10_button.pack(side="left", padx=5, pady=5)
+
+    def __open_images_command(self):
+        self.__reset_all_data_and_load_images_via_loader()
+
+    def __reset_all_data_and_load_images_via_loader(self):
+        self.__delete_files_in_subdirectories()
+        self.__load_images_via_explorer()
+        self.__init_all_arrays()
+
+    def __load_images_via_explorer(self):
+        filetypes = (("Images", "*.png *.jpg *.jpeg *.bmp *.gif"), ("All files", "*.*"))
+        input_files_paths = filedialog.askopenfilenames(title="Choose images", filetypes=filetypes)
+        self.input_files.add_files_from_paths(input_files_paths)
+        self.__update_input_images_size()
+        self.__update_image_list()
+        self.__load_images_as_opencv()
+
+    def __load_images_as_opencv(self):
+        for path in self.input_files.get_list_paths():
+            grayscale = self.image_service.load_grayscale_image(path)
+            self.input_images.append(grayscale)
+
+    def __init_all_arrays(self):
+        self.step_1_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+        self.step_2_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+        self.step_3_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+        self.step_4_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+        self.step_5_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+        self.step_6_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+        self.step_7_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+        self.step_8_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+        self.step_9_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+        self.step_10_grayscale_predictions = [[] for _ in range(self.input_images_size)]
+
+        self.th_8_centers = [[] for _ in range(self.input_images_size)]
+        self.th_9_centers = [[] for _ in range(self.input_images_size)]
+        self.th_10_centers = [[] for _ in range(self.input_images_size)]
+        self.th_11_centers = [[] for _ in range(self.input_images_size)]
+
+        self.step_7_cut = [[] for _ in range(self.input_images_size)]
+        self.step_8_cut = [[] for _ in range(self.input_images_size)]
+        self.step_9_cut = [[] for _ in range(self.input_images_size)]
+        self.step_10_cut = [[] for _ in range(self.input_images_size)]
+
+    def __delete_files_in_subdirectories(self):
+        for root, dirs, files in os.walk(self.OUTPUT_ROOT_FOLDER):
+            for file in files:
+                file_path = os.path.join(root, file)
+                try:
+                    os.remove(file_path)
+                except Exception as e:
+                    print(f"Cannot delete {file_path}: {e}")
+
+    def __update_input_images_size(self):
+        self.input_images_size = self.input_files.get_size()
+
+    def __update_image_list(self):
+        self.__clear_listbox()
+        self.__add_names_to_listbox()
+
+    def __clear_listbox(self):
+        self.listbox_for_images_names.delete(0, tk.END)
+
+    def __add_names_to_listbox(self):
+        for file_name in self.input_files.get_list_names():
+            self.listbox_for_images_names.insert(tk.END, file_name)
+
+    def __set_active_tab(self, button):
+        self.__style_button(self.active_button)
+        self.__style_button(button, active=True)
+        self.active_button = button
+
+    def __style_button(self, button, active=False):
+        if active:
+            button.config(
+                relief="sunken",
+                bg="#d9d9d9",
+                fg="black",
+            )
+        else:
+            button.config(
+                relief="raised",
+                bg="#f0f0f0",
+                fg="black",
+            )
+
+    def __on_image_name_select(self):
+        selected_index = self.listbox_for_images_names.curselection()
+        if selected_index:
+            index = selected_index[0]
+            self.active_image_name_index = index
+            if self.active_button == self.tab0_button:
+                self.__show_image(self.input_images[index])
+            elif self.active_button == self.tab1_button:
+                self.__show_image(self.step_1_avg[index])
+            elif self.active_button == self.tab1_5_button:
+                self.__show_image(self.step_1_cut[index])
+            elif self.active_button == self.tab2_button:
+                self.__show_image(self.step_2_avg[index])
+            elif self.active_button == self.tab2_5_button:
+                self.__show_image(self.step_2_cut[index])
+            elif self.active_button == self.tab3_button:
+                self.__show_image(self.step_3_avg[index])
+            elif self.active_button == self.tab4_button:
+                self.__show_image(self.step_4_avg[index])
+            elif self.active_button == self.tab5_button:
+                self.__show_image(self.step_5_avg[index])
+            elif self.active_button == self.tab6_button:
+                self.__show_image(self.step_6_avg[index])
+            elif self.active_button == self.tab7_button:
+                self.__show_image(self.step_7_avg[index])
+            elif self.active_button == self.tab8_button:
+                self.__show_image(self.step_8_avg[index])
+            elif self.active_button == self.tab9_button:
+                self.__show_image(self.step_9_avg[index])
+            elif self.active_button == self.tab10_button:
+                self.__show_image(self.step_10_avg[index])
+
+    def __show_image(self, cv_image):
+        resized = self.image_service.resize_image(cv_image.copy(), self.INPUT_SHAPE[:2])
+        img_pil = Image.fromarray(resized)
+        img_tk = ImageTk.PhotoImage(img_pil)
+        self.image_view.config(image=img_tk)
+        self.image_view.image = img_tk
+
+    def __info_command(self):
+        self.__open_modal("Step 1 avg - Averaging mask of input image\n"
+                   "Step 1 cut - Cut out area of input image\n"
+                   "Step 2 avg - Averaging mask of cut out area\n"
+                   "Step 2 cut - Cut out area only of 4 vertebrae of step 2 avg and step 1 cut\n"
+                   "Step 3 avg - Averaging mask of TH8\n"
+                   "Step 4 avg - Averaging mask of TH9\n"
+                   "Step 5 avg - Averaging mask of TH10\n"
+                   "Step 6 avg - Averaging mask of TH11\n"
+                   "Step 7 cut - Cut out TH8 micro of step 1 cut\n"
+                   "Step 7 avg - Averaging mask of TH8 of step 7 cut\n"
+                   "Step 8 cut - Cut out TH9 micro of step 1 cut\n"
+                   "Step 8 avg - Averaging mask of TH9 of step 8 cut\n"
+                   "Step 9 cut - Cut out TH10 micro of step 1 cut\n"
+                   "Step 9 avg - Averaging mask of TH10 of step 9 cut\n"
+                   "Step 10 cut - Cut out TH10 micro of step 1 cut\n"
+                   "Step 10 avg - Averaging mask of TH11 of step 10 cut")
+
+    def __open_modal(self, text):
+        modal_window = tk.Toplevel(self.root)
+        modal_window.title("Modal window")
+        modal_window.geometry("400x300")
+
+        modal_window.grab_set()
+
+        label = tk.Label(modal_window, text=text)
+        label.pack(pady=20)
+
+        close_button = tk.Button(modal_window, text="Close", command=modal_window.destroy)
+        close_button.pack(pady=10)
+
+    def __show_averaging_modal(self):
+        self.micro_th_coefficients = []
+
+        modal = tk.Toplevel(self.root)
+        modal.title("Averaging methods")
+        modal.geometry("1200x600")
+
+        def update_mode(block_num, var):
+            selected_option = var.get()
+            if selected_option == "Averaging 1/2":
+                self.averaging_modes_for_steps[block_num] = AveragingTypes.AVERAGING_THRESHOLD_1_2
+            elif selected_option == "Averaging 2/3":
+                self.averaging_modes_for_steps[block_num] = AveragingTypes.AVERAGING_THRESHOLD_2_3
+            elif selected_option == "Averaging shape":
+                self.averaging_modes_for_steps[block_num] = AveragingTypes.AVERAGING_SHAPE
+            elif selected_option == "Averaging union":
+                self.averaging_modes_for_steps[block_num] = AveragingTypes.AVERAGING_UNION
+
+        def update_checkbox(block_num, var):
+            self.refinement_using_for_steps[block_num] = var.get()
+
+        for i in range(7):
+            frame = tk.Frame(modal)
+            frame.grid(row=0, column=i, padx=5, sticky="nsew")
+
+            label = tk.Label(frame, text=f"Step {i + 1}", anchor="w")
+            label.pack(anchor="w")
+
+            var = tk.StringVar(value="Averaging 1/2")
+
+            for option in ["Averaging 1/2", "Averaging 2/3", "Averaging shape", "Averaging union"]:
+                radio = tk.Radiobutton(frame, text=option, variable=var, value=option,
+                                       command=lambda block_num=i + 1, v=var: update_mode(block_num, v))
+                radio.pack(anchor="w")
+
+            check_var = tk.BooleanVar(value=False)
+            checkbutton = tk.Checkbutton(frame, text="Adaptive refinement", variable=check_var,
+                                         command=lambda block_num=i + 1, v=check_var: update_checkbox(block_num, v))
+            checkbutton.pack(anchor="w", pady=5)
+
+        input_frame = tk.Frame(modal)
+        input_frame.grid(row=1, column=0, pady=20, sticky="w")
+
+        for j, (label_text, default_value) in enumerate([
+            ("Micro width coefficient", "1.9"),
+            ("Micro height coefficient", "1.7")
+        ], start=1):
+            label = tk.Label(input_frame, text=label_text)
+            label.grid(row=j, column=0, pady=2, padx=5, sticky="w")
+
+            entry = tk.Entry(input_frame, width=10)
+            entry.insert(0, default_value)
+            entry.grid(row=j, column=1, pady=2, padx=5, sticky="w")
+
+            self.micro_th_coefficients.append(entry)
+
+        close_button = tk.Button(modal, text="Save", command=self.__save_entry_values_command)
+        close_button.grid(row=2, columnspan=7, pady=10)
+
+    def __save_entry_values_command(self):
+        self.micro_th_coefficients = [entry.get() for entry in self.micro_th_coefficients]
+        print("Saved values:", self.micro_th_coefficients)  # Выводим сохраненные значения в консоль
+
+    def __close_app_command(self):
+        self.root.destroy()
+
+    def __reset_command(self):
+        self.__reset_values()
+
+    def __reset_values(self):
+        self.active_image_name_index = 0
+
+        self.input_files.clear()
+        self.input_images.clear()
+
+        self.step_1_grayscale_predictions.clear()
+        self.step_2_grayscale_predictions.clear()
+        self.step_3_grayscale_predictions.clear()
+        self.step_4_grayscale_predictions.clear()
+        self.step_5_grayscale_predictions.clear()
+        self.step_6_grayscale_predictions.clear()
+        self.step_7_grayscale_predictions.clear()
+        self.step_8_grayscale_predictions.clear()
+        self.step_9_grayscale_predictions.clear()
+        self.step_10_grayscale_predictions.clear()
+        self.step_1_avg.clear()
+        self.step_1_cut.clear()
+        self.step_2_avg.clear()
+        self.step_2_cut.clear()
+        self.step_3_avg.clear()
+        self.step_4_avg.clear()
+        self.step_5_avg.clear()
+        self.step_6_avg.clear()
+        self.step_7_avg.clear()
+        self.step_8_avg.clear()
+        self.step_9_avg.clear()
+        self.step_10_avg.clear()
+
+        self.step_7_cut.clear()
+        self.step_8_cut.clear()
+        self.step_9_cut.clear()
+        self.step_10_cut.clear()
+
+        self.middle_lines.clear()
+        self.th_8_centers.clear()
+        self.th_9_centers.clear()
+        self.th_10_centers.clear()
+        self.th_11_centers.clear()
+
+    def __on_execute_button_click_command(self):
+        if len(self.input_images) == 0:
+            self.__open_modal("There are no images")
+        else:
+            if not isinstance(self.micro_th_coefficients[0], str):
+                self.micro_th_coefficients = [1.9, 1.7]
+
+            self.__predict_step_1()
+            # cut_after_step_1()
+            # predict_step_2()
+            # cut_after_step_2()
+            # predict_step_3()
+            # predict_step_4()
+            # predict_step_5()
+            # predict_step_6()
+            # get_middle_lines()
+            # get_vertebrae_centers_of_mass()
+            # check_vertebrae_center_of_mass_correction_and_cut_micro()
+            # predict_step_7()
+            # predict_step_8()
+            # predict_step_9()
+            # predict_step_10()
+            # draw_middle_lines()
+            # save_images()
+            self.__open_modal("Step 10 complete")
+
+    def __predict_step_1(self):
+        self.__init_step_1_ensemble()
+        x_test = self.image_service.resize_and_get_normalized_images_from_grayscale_images(self.input_images, self.INPUT_SHAPE[:2])
+        predictions = self.step_1_ensemble.predict_and_get(x_test)
+
+        self.__clear_step_1_ensemble()
+
+        for index, predictions_arr in enumerate(predictions):
+            for prediction in predictions_arr:
+                if self.refinement_using_for_steps[self.STEP_1]:
+                    refinement_image = get_refinement_mask(self.image_service.resize_image(self.input_images[index], self.INPUT_SHAPE[:2]), prediction, 5)
+                    self.step_1_grayscale_predictions[index].append(refinement_image)
+                else:
+                    self.step_1_grayscale_predictions[index].append(prediction)
+
+
+        for index, predictions in enumerate(self.step_1_grayscale_predictions):
+            if self.averaging_modes_for_steps[self.STEP_1] == AveragingTypes.AVERAGING_THRESHOLD_1_2:
+                avg = get_combined_image_using_threshold_averaging(predictions, AveragingThresholdTypes.AVERAGING_THRESHOLD_1_2)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.input_images[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_1_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_1] == AveragingTypes.AVERAGING_THRESHOLD_2_3:
+                avg = get_combined_image_using_threshold_averaging(predictions, AveragingThresholdTypes.AVERAGING_THRESHOLD_2_3)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.input_images[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_1_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_1] == AveragingTypes.AVERAGING_SHAPE:
+                avg, _ = get_combined_image_using_shape_averaging(predictions)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.input_images[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_1_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_1] == AveragingTypes.AVERAGING_UNION:
+                avg = get_combined_image_using_union(predictions)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.input_images[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_1_avg.append(avg_resized)
+
+    def __init_weights_paths(self):
+        self.step_1_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_1)
+        self.step_2_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_2)
+        self.step_3_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_3)
+        self.step_4_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_4)
+        self.step_5_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_5)
+        self.step_6_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_6)
+        self.step_7_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_7)
+
+    def __init_ensembles(self):
+
+        self.step_2_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES, self.step_2_weights_file_paths.get_list_paths())
+        self.step_3_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES, self.step_3_weights_file_paths.get_list_paths())
+        self.step_4_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES, self.step_4_weights_file_paths.get_list_paths())
+        self.step_5_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES, self.step_5_weights_file_paths.get_list_paths())
+        self.step_6_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES, self.step_6_weights_file_paths.get_list_paths())
+        self.step_7_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES, self.step_7_weights_file_paths.get_list_paths())
+
+
+        self.step_2_ensemble.create()
+        self.step_3_ensemble.create()
+        self.step_4_ensemble.create()
+        self.step_5_ensemble.create()
+        self.step_6_ensemble.create()
+        self.step_7_ensemble.create()
+
+    def __init_step_1_ensemble(self):
+        self.step_1_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES,
+                                        self.step_1_weights_file_paths.get_list_paths())
+        self.step_1_ensemble.create()
+
+    def __clear_step_1_ensemble(self):
+        self.step_1_ensemble = None
+        K.clear_session()
+        gc.collect()
