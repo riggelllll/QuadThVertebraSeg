@@ -31,7 +31,7 @@ class Ensemble:
     def add_model(self, model):
         self.models.append(model)
 
-    def predict_and_get(self, normalized_images: np.array):
+    def predict_and_get(self, normalized_images):
         all_predictions = []
 
         for model in self.models:
