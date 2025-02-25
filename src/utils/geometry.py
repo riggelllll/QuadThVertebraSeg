@@ -1,4 +1,5 @@
 import cv2 as cv
+import numpy as np
 
 
 class CenterOFObjectNotFound(Exception):
@@ -16,3 +17,6 @@ def get_center_of_object(grayscale_image):
     cy = int(moments["m01"] / moments["m00"])
 
     return cx, cy
+
+def calculate_distance(point1, point2):
+    return np.linalg.norm(np.array(point1) - np.array(point2))
