@@ -1,3 +1,5 @@
+import gc
+from keras import backend as K
 import numpy as np
 
 from src.image.image_service import ImageService
@@ -38,5 +40,8 @@ class Ensemble:
             all_predictions.append(grayscale_predictions)
 
         merged = merge_arrays(all_predictions)
+
+        K.clear_session()
+        gc.collect()
 
         return merged
