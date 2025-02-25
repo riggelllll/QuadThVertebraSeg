@@ -60,10 +60,13 @@ class ImageService:
             normalized = self.grayscale_to_normalized(resized)
             normalized_images.append(normalized)
 
-        return normalized_images
+        return array_to_np_array(normalized_images)
 
     def create_empty_grayscale_image(self, width, height):
         return np.zeros((height, width), dtype=np.uint8)
+
+    def create_empty_grayscale_image_by_image(self, image):
+        return self.create_empty_grayscale_image(image.shape[0], image.shape[1])
 
     def save_image(self, image, file_path):
         cv.imwrite(file_path, image)
@@ -75,3 +78,35 @@ class ImageService:
         cv.imshow(window_name, image)
         cv.waitKey(0)
         cv.destroyAllWindows()
+
+    def get_largest_contour_from_contours(self, contours):
+        if len(contours) > 0:
+            largest_contour = max(contours, key=cv.contourArea)
+            return largest_contour
+        else:
+            return None
+
+    def get_largest_contour_by_image(self, grayscale_image):
+        contours, hierarchy = cv.findContours(grayscale_image, cv.RETR_TREE, cv.CHAIN_APPROX_NONE)
+
+        if len(contours) == 0:
+            return None
+
+        largest_contour = max(contours, key=cv.contourArea)
+
+        return largest_contour
+
+    def get_image_with_largest_contour(self, image):
+        contour = self.get_largest_contour_by_image(image)
+        res = self.create_empty_grayscale_image_by_image(image)
+        if contour is None:
+            return res
+        else:
+            self.draw_filled_contour(contour, res)
+            return res
+
+    def draw_filled_contour(self, contour, image_to_draw_contour):
+        cv.drawContours(image_to_draw_contour, [contour], -1, (255, 255, 255), thickness=cv.FILLED)
+
+    def draw_filled_contour_by_color(self, contour, image_to_draw_contour, color):
+        cv.drawContours(image_to_draw_contour, [contour], -1, color, thickness=cv.FILLED)
