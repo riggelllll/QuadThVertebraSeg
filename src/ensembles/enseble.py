@@ -2,7 +2,7 @@ import numpy as np
 
 from src.image.image_service import ImageService
 from src.model.model import Model
-from src.utils.array_util import array_to_np_array, merge_arrays
+from src.utils.array_util import merge_arrays
 
 
 class Ensemble:
