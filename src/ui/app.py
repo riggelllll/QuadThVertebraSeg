@@ -5,15 +5,20 @@ from tkinter import Menu, filedialog
 
 from PIL import Image, ImageTk
 from keras import backend as K
+import cv2 as cv
+import numpy as np
 
 from src.ensembles.averaging_threshold_types import AveragingThresholdTypes
 from src.ensembles.ensemble import Ensemble
 from src.ensembles.ensemble_methods import get_refinement_mask, get_combined_image_using_threshold_averaging, \
     get_combined_image_using_union, get_combined_image_using_shape_averaging
+from src.image.colors import WHITE_COLOR
 from src.image.image_service import ImageService
 from src.ui.averaging_types import AveragingTypes
+from src.utils.array_util import split_into_2_arrays
 from src.utils.file_paths import FilePaths
-from src.utils.geometry import get_center_of_object
+from src.utils.geometry import get_center_of_object, calculate_distance, approximate_points_vertical, \
+    vertical_extrapolation_down, vertical_extrapolation_top
 
 
 class App:
@@ -534,8 +539,8 @@ class App:
             self.__predict_step_4()
             self.__predict_step_5()
             self.__predict_step_6()
-            # get_middle_lines()
-            # get_vertebrae_centers_of_mass()
+            self.__get_middle_lines()
+            self.__get_vertebrae_centers_of_mass()
             # check_vertebrae_center_of_mass_correction_and_cut_micro()
             # predict_step_7()
             # predict_step_8()
@@ -859,6 +864,117 @@ class App:
                 height, width = self.step_2_cut[index].shape[:2]
                 avg_resized = self.image_service.resize_image(avg, (width, height))
                 self.step_6_avg.append(avg_resized)
+
+    def __get_middle_lines(self):
+        for index, mask in enumerate(self.step_2_avg):
+            mask_without_artefacts = self.image_service.delete_artefact_vertically(mask)
+            self.middle_lines.append(self.get_middle_lines_after_extrapolation(mask_without_artefacts))
+
+            print(self.middle_lines)
+
+    def get_middle_lines_after_extrapolation(self, image):
+        contour = self.image_service.get_largest_contour_by_image(image)
+
+        image = self.image_service.create_empty_grayscale_image_by_image(image)
+        cv.drawContours(image, [contour], 0, WHITE_COLOR, 1)
+
+        rect = cv.minAreaRect(contour)
+        box = cv.boxPoints(rect)
+        box = np.int0(box)
+
+        start_idx = np.argmin(np.sum(box, axis=1))
+        box = np.roll(box, -start_idx, axis=0)
+
+        center_x = np.mean(box[:, 0])
+        center_y = np.mean(box[:, 1])
+
+        scale = 30 / np.linalg.norm(box[0] - box[2])
+        box = np.int0(box + (box - [center_x, center_y]) * scale)
+
+        num_points_left = max(abs(box[0][0] - box[3][0]), abs(box[0][1] - box[3][1]))
+        num_points_right = max(abs(box[1][0] - box[2][0]), abs(box[1][1] - box[2][1]))
+        num_points = max(num_points_left, num_points_right)
+
+        x_values_left = np.linspace(box[0][0], box[3][0], num_points, dtype=int)
+        y_values_left = np.linspace(box[0][1], box[3][1], num_points, dtype=int)
+        left_side_points = np.column_stack((x_values_left, y_values_left))
+
+        x_values_right = np.linspace(box[1][0], box[2][0], num_points, dtype=int)
+        y_values_right = np.linspace(box[1][1], box[2][1], num_points, dtype=int)
+        right_side_points = np.column_stack((x_values_right, y_values_right))
+
+        intersections = []
+        for i in range(len(left_side_points)):
+            left_point, right_point = self.get_intersection_points_between_sides_of_contour(left_side_points[i],
+                                                                                                   right_side_points[i],
+                                                                                                   image,
+                                                                                                   255)
+            if left_point is not None and right_point is not None:
+                intersections.append([left_point, right_point])
+
+
+        summ = 0
+
+        for points in intersections:
+            summ += calculate_distance(points[0], points[1])
+
+        avg_length = summ / len(intersections)
+
+        filtered_intersections = []
+
+        for points in intersections:
+            distance = calculate_distance(points[0], points[1])
+            if distance > (avg_length / 1.5):
+                filtered_intersections.append(points)
+
+        midpoints = []
+
+        for points in filtered_intersections:
+            midpoint = [(points[0][0] + points[1][0]) // 2, (points[0][1] + points[1][1]) // 2]
+            midpoints.append(midpoint)
+
+        n = len(midpoints)
+        start_index = int(n * 0.15)
+        end_index = int(n * 0.85)
+
+        midpoints = midpoints[start_index:end_index]
+
+        unique_midpoints = []
+        seen_y = set()
+
+        for item in midpoints:
+            y = item[1]
+            if y not in seen_y:
+                unique_midpoints.append(item)
+                seen_y.add(y)
+
+        approximated_midpoints = approximate_points_vertical(unique_midpoints, 2)
+
+        arr_top, arr_down = split_into_2_arrays(approximated_midpoints)
+
+        extrapolated_down = vertical_extrapolation_down(arr_down, 2)
+        extrapolated_top = vertical_extrapolation_top(arr_top, 2)
+
+        middle_line_points = np.concatenate((extrapolated_top, extrapolated_down, approximated_midpoints), axis=0)
+
+        return middle_line_points
+
+    def get_intersection_points_between_sides_of_contour(self, left_point, right_point, image, contour_color):
+        num_points = max(abs(right_point[0] - left_point[0]), abs(right_point[1] - left_point[1]))
+        x_values = np.linspace(left_point[0], right_point[0], num_points, dtype=int)
+        y_values = np.linspace(left_point[1], right_point[1], num_points, dtype=int)
+
+        intersection_points = []
+
+        for x, y in zip(x_values, y_values):
+            if x < image.shape[1] and y < image.shape[0]:
+                if image[y, x] == contour_color:
+                    intersection_points.append([x, y])
+
+        if len(intersection_points) == 0 or len(intersection_points) == 1:
+            return None, None
+        else:
+            return intersection_points[0], intersection_points[-1]
 
     def __init_weights_paths(self):
         self.step_1_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_1)

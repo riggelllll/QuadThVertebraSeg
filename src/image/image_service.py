@@ -134,3 +134,70 @@ class ImageService:
             res.append(cv.bitwise_and(minis_image, stencil))
 
         return res
+
+    def delete_artefact_vertically(self, image):
+        contour = self.get_largest_contour_by_image(image)
+
+        rect = cv.minAreaRect(contour)
+        box = cv.boxPoints(rect)
+        box = np.int0(box)
+
+        start_idx = np.argmin(np.sum(box, axis=1))
+        box = np.roll(box, -start_idx, axis=0)
+
+        num_points_bottom = max(abs(box[3][0] - box[2][0]), abs(box[3][1] - box[2][1]))
+        num_points_top = max(abs(box[0][0] - box[1][0]), abs(box[0][1] - box[1][1]))
+        num_points = max(num_points_bottom, num_points_top)
+
+        x_values_left = np.linspace(box[3][0], box[2][0], num_points, dtype=int)
+        y_values_left = np.linspace(box[3][1], box[2][1], num_points, dtype=int)
+        bottom_side_points = np.column_stack((x_values_left, y_values_left))
+
+        x_values_right = np.linspace(box[0][0], box[1][0], num_points, dtype=int)
+        y_values_right = np.linspace(box[0][1], box[1][1], num_points, dtype=int)
+        top_side_points = np.column_stack((x_values_right, y_values_right))
+
+        bottom_side_points = bottom_side_points[1:-1]
+        top_side_points = top_side_points[1:-1]
+
+        num_pixels = []
+
+        for i in range(len(bottom_side_points)):
+            num = self.get_number_white_pixels_between_points(top_side_points[i], bottom_side_points[i], image)
+            num_pixels.append(num)
+
+        average = sum(num_pixels) / len(num_pixels)
+
+        for i in range(len(num_pixels)):
+            num = self.get_number_white_pixels_between_points(top_side_points[i], bottom_side_points[i], image)
+
+            if num < average * 0.5:
+                cv.line(image, top_side_points[i], bottom_side_points[i], (0, 0, 0), 1)
+
+        contour = self.get_largest_contour_by_image(image)
+        after = self.create_empty_grayscale_image_by_image(image)
+        self.draw_filled_contour(contour, after)
+
+        kernel = cv.getStructuringElement(cv.MORPH_RECT, (10, 10))
+        after = cv.dilate(after, kernel, iterations=2)
+
+        return after
+
+    def get_number_white_pixels_between_points(self, point1, point2, image):
+        count = 0
+        x_values, y_values = self.get_points_between_2_points(point1, point2)
+
+        for x, y in zip(x_values, y_values):
+            if x < image.shape[0] and y < image.shape[0]:
+                if image[y, x] == 255:
+                    count += 1
+
+        return count
+
+    def get_points_between_2_points(self, point1, point2):
+        num = max(abs(point1[0] - point2[0]), abs(point1[1] - point2[1]))
+        x_values = np.linspace(point1[0], point2[0], num, dtype=int)
+        y_values = np.linspace(point1[1], point2[1], num, dtype=int)
+        # points = np.column_stack((x_values, y_values))
+
+        return x_values, y_values

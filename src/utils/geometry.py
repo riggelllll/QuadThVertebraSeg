@@ -20,3 +20,48 @@ def get_center_of_object(grayscale_image):
 
 def calculate_distance(point1, point2):
     return np.linalg.norm(np.array(point1) - np.array(point2))
+
+def approximate_points_vertical(_points, degree=2):
+    _points = np.array(_points)
+    x, y = _points[:, 0], _points[:, 1]
+
+    coefficients = np.polyfit(y, x, degree)
+
+    polynomial = np.poly1d(coefficients)
+
+    y_fit = np.linspace(y.min(), y.max(), len(_points) * 2)
+    x_fit = polynomial(y_fit)
+
+    return np.column_stack([x_fit.astype(int), y_fit.astype(int)])
+
+def vertical_extrapolation_down(_points, degree=3, new_y_values=None):
+    _points = _points[_points[:, 1].argsort()]
+    x, y = _points[:, 0], _points[:, 1]
+
+    coeff = np.polyfit(y, x, degree)
+
+    if new_y_values is None:
+        new_y_values = np.linspace(y.max(), y.max() + 500, len(_points) * 2)
+
+    new_x_values = np.polyval(coeff, new_y_values)
+
+    new_x_values = np.round(new_x_values).astype(int)
+    new_y_values = np.round(new_y_values).astype(int)
+
+    return np.column_stack((new_x_values, new_y_values))
+
+def vertical_extrapolation_top(_points, degree=3, new_y_values=None):
+    _points = _points[_points[:, 1].argsort()]
+    x, y = _points[:, 0], _points[:, 1]
+
+    coeff = np.polyfit(y, x, degree)
+
+    if new_y_values is None:
+        new_y_values = np.linspace(y.min(), y.min() - 500, len(_points) * 2)
+
+    new_x_values = np.polyval(coeff, new_y_values)
+
+    new_x_values = np.round(new_x_values).astype(int)
+    new_y_values = np.round(new_y_values).astype(int)
+
+    return np.column_stack((new_x_values, new_y_values))
