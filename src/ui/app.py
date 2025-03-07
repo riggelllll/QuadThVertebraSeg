@@ -529,7 +529,7 @@ class App:
             self.__predict_step_1()
             self.__cut_after_step_1()
             self.__predict_step_2()
-            # cut_after_step_2()
+            self.__cut_after_step_2()
             # predict_step_3()
             # predict_step_4()
             # predict_step_5()
@@ -650,6 +650,9 @@ class App:
                 height, width = self.step_1_cut[index].shape[:2]
                 avg_resized = self.image_service.resize_image(avg, (width, height))
                 self.step_2_avg.append(avg_resized)
+
+    def __cut_after_step_2(self):
+        self.step_2_cut = self.image_service.get_filled_th_sp_masks(self.step_2_avg, self.step_1_cut)
 
     def __init_weights_paths(self):
         self.step_1_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_1)

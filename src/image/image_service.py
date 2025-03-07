@@ -2,6 +2,7 @@ import cv2 as cv
 import numpy as np
 from keras.utils import img_to_array
 
+from src.image.colors import WHITE_COLOR
 from src.utils.array_util import array_to_np_array
 
 
@@ -120,3 +121,16 @@ class ImageService:
         from_y = int(cent_y - (new_height / 2))
 
         return grayscale_image[from_y:from_y + new_height, from_x:from_x + new_width]
+
+    def get_filled_th_sp_masks(self, masks, cut_images):
+        res = []
+
+        for masks_image, minis_image in zip(masks, cut_images):
+            stencil = np.zeros(minis_image.shape).astype(minis_image.dtype)
+            ret, thresh = cv.threshold(masks_image, 127, 255, 0)
+            contours, hierarchy = cv.findContours(thresh, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE)
+            color = WHITE_COLOR
+            cv.fillPoly(stencil, contours, color)
+            res.append(cv.bitwise_and(minis_image, stencil))
+
+        return res
