@@ -976,6 +976,27 @@ class App:
         else:
             return intersection_points[0], intersection_points[-1]
 
+    def __get_vertebrae_centers_of_mass(self):
+        for index, mask in enumerate(self.step_3_avg):
+            one_object_mask = self.image_service.get_image_with_largest_contour(mask)
+            th8_center = get_center_of_object(one_object_mask)
+            self.th_8_centers[index] = th8_center
+
+        for index, mask in enumerate(self.step_4_avg):
+            one_object_mask = self.image_service.get_image_with_largest_contour(mask)
+            th9_center = get_center_of_object(one_object_mask)
+            self.th_9_centers[index] = th9_center
+
+        for index, mask in enumerate(self.step_5_avg):
+            one_object_mask = self.image_service.get_image_with_largest_contour(mask)
+            th10_center = get_center_of_object(one_object_mask)
+            self.th_10_centers[index] = th10_center
+
+        for index, mask in enumerate(self.step_6_avg):
+            one_object_mask = self.image_service.get_image_with_largest_contour(mask)
+            th11_center = get_center_of_object(one_object_mask)
+            self.th_11_centers[index] = th11_center
+
     def __init_weights_paths(self):
         self.step_1_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_1)
         self.step_2_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_2)
