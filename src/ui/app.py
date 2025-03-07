@@ -18,7 +18,9 @@ from src.ui.averaging_types import AveragingTypes
 from src.utils.array_util import split_into_2_arrays
 from src.utils.file_paths import FilePaths
 from src.utils.geometry import get_center_of_object, calculate_distance, approximate_points_vertical, \
-    vertical_extrapolation_down, vertical_extrapolation_top
+    vertical_extrapolation_down, vertical_extrapolation_top, closest_point, distance_bigger_other_distance_abnormal, \
+    distance_bigger_other_distance_normal, distance_smaller_other_distance_abnormal, \
+    distance_smaller_other_distance_normal
 
 
 class App:
@@ -541,7 +543,7 @@ class App:
             self.__predict_step_6()
             self.__get_middle_lines()
             self.__get_vertebrae_centers_of_mass()
-            # check_vertebrae_center_of_mass_correction_and_cut_micro()
+            self.__check_vertebrae_center_of_mass_correction_and_cut_micro()
             # predict_step_7()
             # predict_step_8()
             # predict_step_9()
@@ -603,7 +605,7 @@ class App:
     def __cut_after_step_1(self):
         for index, mask in enumerate(self.step_1_avg):
             cent_x, cent_y = get_center_of_object(mask)
-            mini_image = self.image_service.create_mini_image(self.input_images[index], cent_x, cent_y)
+            mini_image = self.image_service.create_mini_image_v1(self.input_images[index], cent_x, cent_y)
             self.step_1_cut.append(mini_image)
 
     def __predict_step_2(self):
@@ -995,11 +997,332 @@ class App:
             th11_center = get_center_of_object(one_object_mask)
             self.th_11_centers[index] = th11_center
 
-        print(self.th_8_centers)
-        print(self.th_9_centers)
-        print(self.th_10_centers)
-        print(self.th_11_centers)
+    def __check_vertebrae_center_of_mass_correction_and_cut_micro(self):
+        for index in range(len(self.input_images)):
+            spine_line = self.middle_lines[index]
 
+            th8_center = self.th_8_centers[index]
+            th9_center = self.th_9_centers[index]
+            th10_center = self.th_10_centers[index]
+            th11_center = self.th_11_centers[index]
+
+            th8_center = closest_point(th8_center, spine_line)
+            th9_center = closest_point(th9_center, spine_line)
+            th10_center = closest_point(th10_center, spine_line)
+            th11_center = closest_point(th11_center, spine_line)
+
+            th11_th10_distance = calculate_distance(th11_center, th10_center)
+            th10_th9_distance = calculate_distance(th10_center, th9_center)
+            th9_th8_distance = calculate_distance(th9_center, th8_center)
+
+            distance_1 = th11_th10_distance
+            distance_2 = th10_th9_distance
+            distance_3 = th9_th8_distance
+
+            is_distance_correct = self.__is_distances_between_points_correct(distance_3, distance_2, distance_1)
+
+            if not is_distance_correct:
+                v8_without_artefacts = self.image_service.delete_artefact_vertically(self.step_3_avg[index].copy())
+                v8_without_artefacts = self.image_service.delete_artefact_horizontally(v8_without_artefacts.copy())
+
+                v9_without_artefacts = self.image_service.delete_artefact_vertically(self.step_4_avg[index].copy())
+                v9_without_artefacts = self.image_service.delete_artefact_horizontally(v9_without_artefacts.copy())
+
+                v10_without_artefacts = self.image_service.delete_artefact_vertically(self.step_5_avg[index].copy())
+                v10_without_artefacts = self.image_service.delete_artefact_horizontally(v10_without_artefacts.copy())
+
+                v11_without_artefacts = self.image_service.delete_artefact_vertically(self.step_6_avg[index].copy())
+                v11_without_artefacts = self.image_service.delete_artefact_horizontally(v11_without_artefacts.copy())
+
+                th8_new_center = get_center_of_object(v8_without_artefacts)
+                th9_new_center = get_center_of_object(v9_without_artefacts)
+                th10_new_center = get_center_of_object(v10_without_artefacts)
+                th11_new_center = get_center_of_object(v11_without_artefacts)
+
+                th8_new_center = closest_point(th8_new_center, spine_line)
+                th9_new_center = closest_point(th9_new_center, spine_line)
+                th10_new_center = closest_point(th10_new_center, spine_line)
+                th11_new_center = closest_point(th11_new_center, spine_line)
+
+                th11_th10_distance = calculate_distance(th11_new_center, th10_new_center)
+                th10_th9_distance = calculate_distance(th10_new_center, th9_new_center)
+                th9_th8_distance = calculate_distance(th9_new_center, th8_new_center)
+
+                distance_1 = th11_th10_distance
+                distance_2 = th10_th9_distance
+                distance_3 = th9_th8_distance
+
+
+                th8_new_center, th9_new_center, th10_new_center, th11_new_center = \
+                    self.__check_correct_distances_between_vertebrae(distance_1, distance_2, distance_3,
+                                                                     th8_new_center, th9_new_center, th10_new_center,
+                                                                     th11_new_center)
+
+                th11_th10_distance = calculate_distance(th11_new_center, th10_new_center)
+                th10_th9_distance = calculate_distance(th10_new_center, th9_new_center)
+                th9_th8_distance = calculate_distance(th9_new_center, th8_new_center)
+
+                new_distance_1 = th11_th10_distance
+                new_distance_2 = th10_th9_distance
+                new_distance_3 = th9_th8_distance
+
+                # Move vertebrae horizontally
+                th8_new_center = closest_point(th8_new_center, spine_line)
+                th9_new_center = closest_point(th9_new_center, spine_line)
+                th10_new_center = closest_point(th10_new_center, spine_line)
+                th11_new_center = closest_point(th11_new_center, spine_line)
+
+
+                th8_crop, th9_crop, th10_crop, th11_crop = self.__create_crop_vertebrae(th8_new_center, th9_new_center,
+                                                                                 th10_new_center, th11_new_center,
+                                                                                 max(new_distance_1, new_distance_2,
+                                                                                     new_distance_3), self.step_1_cut[index])
+
+                self.step_7_cut[index] = th8_crop.copy()
+                self.step_8_cut[index] = th9_crop.copy()
+                self.step_9_cut[index] = th10_crop.copy()
+                self.step_10_cut[index] = th11_crop.copy()
+
+            else:
+                th8_crop, th9_crop, th10_crop, th11_crop = self.__create_crop_vertebrae(th8_center, th9_center, th10_center,
+                                                                                 th11_center,
+                                                                                 max(distance_1, distance_2,
+                                                                                     distance_3), self.step_1_cut[index])
+
+
+                self.step_7_cut[index] = th8_crop.copy()
+                self.step_8_cut[index] = th9_crop.copy()
+                self.step_9_cut[index] = th10_crop.copy()
+                self.step_10_cut[index] = th11_crop.copy()
+
+    def __is_distances_between_points_correct(self, th9_th8_distance, th10_th9_distance, th11_th10_distance):
+        counter = 0
+        if th11_th10_distance > th10_th9_distance:
+            if 1.19 * th10_th9_distance > th11_th10_distance:
+                counter = counter + 1
+
+        if th10_th9_distance > th9_th8_distance:
+            if 1.19 * th9_th8_distance > th10_th9_distance:
+                counter = counter + 1
+
+        if th11_th10_distance < th10_th9_distance:
+            if 1.08 * th11_th10_distance > th10_th9_distance:
+                counter = counter + 1
+
+        if th10_th9_distance < th9_th8_distance:
+            if 1.08 * th10_th9_distance > th9_th8_distance:
+                counter = counter + 1
+
+        return counter >= 2
+
+    def __check_correct_distances_between_vertebrae(self, distance_1, distance_2, distance_3,
+                                                    th8_center, th9_center, th10_center, th11_center):
+        # Case 5
+        if distance_bigger_other_distance_abnormal(distance_1, distance_2) and distance_bigger_other_distance_abnormal(
+                distance_2, distance_3):
+
+            new_distance_1 = int(1.094 * distance_2)
+            new_distance_3 = int(0.925 * distance_2)
+
+            th8_new = [th9_center[0], th9_center[1] - new_distance_3]
+            th11_new = [th10_center[0], th10_center[1] + new_distance_1]
+
+            th8_center = th8_new
+            th11_center = th11_new
+
+
+        # Case 6 missing
+
+        # Case 7
+        elif distance_bigger_other_distance_abnormal(distance_1, distance_2) and distance_bigger_other_distance_normal(
+                distance_2, distance_3):
+            if not (distance_1 - 1.19 * distance_2) / distance_1 < 0.05:
+                new_distance_1 = int(1.094 * distance_2)
+
+                th11_new = [th10_center[0], th10_center[1] + new_distance_1]
+
+                th11_center = th11_new
+
+
+        # Case 8
+        elif distance_bigger_other_distance_abnormal(distance_1,
+                                                     distance_2) and distance_smaller_other_distance_abnormal(
+                distance_2, distance_3):
+
+            if 1.5 * distance_2 > min([distance_1, distance_3]):
+                new_distance_1 = int(1.094 * distance_2)
+                new_distance_3 = int(0.925 * distance_2)
+
+                th8_new = [th9_center[0], th9_center[1] - new_distance_3]
+                th11_new = [th10_center[0], th10_center[1] + new_distance_1]
+
+                th8_center = th8_new
+                th11_center = th11_new
+
+            elif 1.5 * distance_2 < min([distance_1, distance_3]):
+                if distance_1 == min(distance_1, distance_3):
+                    new_distance_2 = int(0.914 * distance_1)
+                    new_distance_3 = int(0.925 * new_distance_2)
+
+
+                    th9_new = [th10_center[0], th10_center[1] - new_distance_2]
+                    th8_new = [th9_new[0], th9_new[1] - new_distance_3]
+
+                    th9_center = th9_new
+                    th8_center = th8_new
+
+                elif distance_3 == min(distance_1, distance_3):
+                    new_distance_2 = int(1.081 * 3)
+                    new_distance_1 = int(1.094 * new_distance_2)
+
+                    th10_new = [th9_center[0], th9_center[1] + new_distance_2]
+                    th11_new = [th10_new[0], th10_new[1] + new_distance_1]
+
+                    th10_center = th10_new
+                    th11_center = th11_new
+
+
+        # Case 9
+        elif distance_bigger_other_distance_normal(distance_1, distance_2) and distance_smaller_other_distance_abnormal(
+                distance_2, distance_3):
+            if not (distance_3 - 1.08 * distance_2) / distance_3 < 0.05:
+                new_distance_3 = int(0.925 * distance_2)
+
+                th8_new = [th9_center[0], th9_center[1] - new_distance_3]
+
+                th8_center = th8_new
+
+        # Case 10 missing
+
+        # Case 11
+        elif distance_smaller_other_distance_abnormal(distance_1,
+                                                      distance_2) and distance_bigger_other_distance_abnormal(
+                distance_2, distance_3):
+            if distance_2 < 1.4 * min([distance_1, distance_3]):
+                if distance_3 == min([distance_1, distance_3]):
+                    new_distance_2 = int(1.081 * distance_3)
+                    new_distance_1 = int(1.094 * new_distance_2)
+
+                    th10_new = [th9_center[0], th9_center[1] + new_distance_2]
+                    th11_new = [th10_new[0], th10_new[1] + new_distance_1]
+
+                    th10_center = th10_new
+                    th11_center = th11_new
+
+                elif distance_1 == min([distance_1, distance_3]):
+                    new_distance_2 = int(0.914 * distance_1)
+                    new_distance_3 = int(0.925 * new_distance_2)
+
+                    th9_new = [th10_center[0], th10_center[1] - new_distance_2]
+                    th8_new = [th9_new[0], th9_new[1] - new_distance_3]
+
+                    th9_center = th9_new
+                    th8_center = th8_new
+
+            elif distance_2 > 1.4 * min([distance_1, distance_3]):
+                new_distance_2 = int((distance_1 + distance_3) / 2)
+                new_distance_3 = int(0.925 * new_distance_2)
+
+                th9_new = [th10_center[0], th10_center[1] - new_distance_2]
+                th8_new = [th9_new[0], th9_new[1] - new_distance_3]
+
+                th9_center = th9_new
+                th8_center = th8_new
+
+
+
+
+
+        # Case 12
+
+        # Case 13
+        elif distance_smaller_other_distance_abnormal(distance_1, distance_2) and distance_bigger_other_distance_normal(
+                distance_2, distance_3):
+            if not (distance_2 - 1.08 * distance_1) / distance_2 < 0.05:
+                new_distance_2 = int(0.914 * distance_1)
+                new_distance_3 = int(0.925 * new_distance_2)
+
+                th9_new = [th10_center[0], th10_center[1] - new_distance_2]
+                th8_new = [th9_new[0], th9_new[1] - new_distance_3]
+
+                th9_center = th9_new
+                th8_center = th8_new
+
+        # Case 14
+        elif distance_smaller_other_distance_abnormal(distance_1,
+                                                      distance_2) and distance_smaller_other_distance_abnormal(
+                distance_2, distance_3):
+            if ((distance_2 - 1.08 * distance_1) / distance_2) < 0.05 < (
+                    (distance_3 - 1.08 * distance_2) / distance_3):
+
+                new_distance_3 = int(0.925 * distance_2)
+
+                th8_new = [th9_center[0], th9_center[1] - new_distance_3]
+
+                th8_center = th8_new
+
+            elif ((distance_2 - 1.08 * distance_1) / distance_2) > 0.05 > (
+                    (distance_3 - 1.08 * distance_2) / distance_3):
+
+                new_distance_2 = int(0.914 * distance_1)
+                new_distance_3 = int(0.925 * new_distance_2)
+
+                th9_new = [th10_center[0], th10_center[1] - new_distance_2]
+                th8_new = [th9_new[0], th9_new[1] - new_distance_3]
+
+                th9_center = th9_new
+                th8_center = th8_new
+
+            elif ((distance_2 - 1.08 * distance_1) / distance_2) > 0.05 and (
+                    (distance_3 - 1.08 * distance_2) / distance_3) > 0.05:
+                new_distance_1 = int(1.094 * distance_2)
+                new_distance_3 = int(0.925 * distance_2)
+
+                th8_new = [th9_center[0], th9_center[1] - new_distance_3]
+                th11_new = [th10_center[0], th10_center[1] + new_distance_1]
+
+                th8_center = th8_new
+                th11_center = th11_new
+
+
+        # Case 15
+        elif distance_smaller_other_distance_normal(distance_1,
+                                                    distance_2) and distance_smaller_other_distance_abnormal(
+                distance_2, distance_3):
+            new_distance_3 = int(0.925 * distance_2)
+
+            th8_new = [th9_center[0], th9_center[1] - new_distance_3]
+
+            th8_center = th8_new
+
+
+        # Case 16
+        elif distance_smaller_other_distance_abnormal(distance_1,
+                                                      distance_2) and distance_smaller_other_distance_normal(
+                distance_2, distance_3):
+            new_distance_2 = int(0.914 * distance_1)
+            new_distance_3 = int(0.925 * new_distance_2)
+
+            th9_new = [th10_center[0], th10_center[1] - new_distance_2]
+            th8_new = [th9_new[0], th9_new[1] - new_distance_3]
+
+            th9_center = th9_new
+            th8_center = th8_new
+
+        return th8_center, th9_center, th10_center, th11_center
+
+    def __create_crop_vertebrae(self, th8_c, th9_c, th10_c, th11_c, dist, input_image):
+        coeff = 1.0
+        width_coef = float(self.micro_th_coefficients[0])
+        height_coef = float(self.micro_th_coefficients[1])
+        width = dist * coeff * width_coef
+        height = dist * coeff * height_coef
+        th8_cropped = self.image_service.create_mini_image_v2(input_image, th8_c[0], th8_c[1], width, height)
+        th9_cropped = self.image_service.create_mini_image_v2(input_image, th9_c[0], th9_c[1], width, height)
+        th10_cropped = self.image_service.create_mini_image_v2(input_image, th10_c[0], th10_c[1], width, height)
+        th11_cropped = self.image_service.create_mini_image_v2(input_image, th11_c[0], th11_c[1], width, height)
+
+        return th8_cropped, th9_cropped, th10_cropped, th11_cropped
     def __init_weights_paths(self):
         self.step_1_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_1)
         self.step_2_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_2)

@@ -112,7 +112,7 @@ class ImageService:
     def draw_filled_contour_by_color(self, contour, image_to_draw_contour, color):
         cv.drawContours(image_to_draw_contour, [contour], -1, color, thickness=cv.FILLED)
 
-    def create_mini_image(self, grayscale_image, cent_x, cent_y):
+    def create_mini_image_v1(self, grayscale_image, cent_x, cent_y):
         rows, cols = grayscale_image.shape
         new_width = int(cols / 3)
         new_height = int(rows / 2)
@@ -121,6 +121,20 @@ class ImageService:
         from_y = int(cent_y - (new_height / 2))
 
         return grayscale_image[from_y:from_y + new_height, from_x:from_x + new_width]
+
+    def create_mini_image_v2(self, original_image, cent_x, cent_y, new_width, new_height):
+        from_x = int(cent_x - (new_width / 2))
+        from_y = int(cent_y - (new_height / 2))
+
+        new_width = int(new_width)
+        new_height = int(new_height)
+
+        if from_x < 0:
+            from_x = 0
+        if from_y < 0:
+            from_y = 0
+
+        return original_image[from_y:from_y + new_height, from_x:from_x + new_width]
 
     def get_filled_th_sp_masks(self, masks, cut_images):
         res = []
@@ -173,6 +187,54 @@ class ImageService:
 
             if num < average * 0.5:
                 cv.line(image, top_side_points[i], bottom_side_points[i], (0, 0, 0), 1)
+
+        contour = self.get_largest_contour_by_image(image)
+        after = self.create_empty_grayscale_image_by_image(image)
+        self.draw_filled_contour(contour, after)
+
+        kernel = cv.getStructuringElement(cv.MORPH_RECT, (10, 10))
+        after = cv.dilate(after, kernel, iterations=2)
+
+        return after
+
+    def delete_artefact_horizontally(self, image):
+        contour = self.get_largest_contour_by_image(image)
+
+        rect = cv.minAreaRect(contour)
+        box = cv.boxPoints(rect)
+        box = np.int0(box)
+
+        start_idx = np.argmin(np.sum(box, axis=1))
+        box = np.roll(box, -start_idx, axis=0)
+
+        num_points_left = max(abs(box[0][0] - box[3][0]), abs(box[0][1] - box[3][1]))
+        num_points_right = max(abs(box[1][0] - box[2][0]), abs(box[1][1] - box[2][1]))
+        num_points = max(num_points_left, num_points_right)
+
+        x_values_left = np.linspace(box[0][0], box[3][0], num_points, dtype=int)
+        y_values_left = np.linspace(box[0][1], box[3][1], num_points, dtype=int)
+        left_side_points = np.column_stack((x_values_left, y_values_left))
+
+        x_values_right = np.linspace(box[1][0], box[2][0], num_points, dtype=int)
+        y_values_right = np.linspace(box[1][1], box[2][1], num_points, dtype=int)
+        right_side_points = np.column_stack((x_values_right, y_values_right))
+
+        left_side_points = left_side_points[1:-1]
+        right_side_points = right_side_points[1:-1]
+
+        num_pixels = []
+
+        for i in range(len(left_side_points)):
+            num = self.get_number_white_pixels_between_points(right_side_points[i], left_side_points[i], image)
+            num_pixels.append(num)
+
+        average = sum(num_pixels) / len(num_pixels)
+
+        for i in range(len(num_pixels)):
+            num = self.get_number_white_pixels_between_points(right_side_points[i], left_side_points[i], image)
+
+            if num < average * 0.5:
+                cv.line(image, right_side_points[i], left_side_points[i], (0, 0, 0), 1)
 
         contour = self.get_largest_contour_by_image(image)
         after = self.create_empty_grayscale_image_by_image(image)

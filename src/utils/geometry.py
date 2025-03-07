@@ -65,3 +65,34 @@ def vertical_extrapolation_top(_points, degree=3, new_y_values=None):
     new_y_values = np.round(new_y_values).astype(int)
 
     return np.column_stack((new_x_values, new_y_values))
+
+def closest_point(universe_point, point_list):
+    try:
+        if point_list.size == 0:
+            return None
+    except:
+        if len(point_list) == 0:
+            return None
+
+    closest = point_list[0]
+    min_distance = calculate_distance(universe_point, closest)
+
+    for point in point_list[1:]:
+        current_distance = calculate_distance(universe_point, point)
+        if current_distance < min_distance:
+            min_distance = current_distance
+            closest = point
+
+    return closest
+
+def distance_bigger_other_distance_normal(distance1, distance2):
+    return distance2 < distance1 < 1.19 * distance2
+
+def distance_bigger_other_distance_abnormal(distance1, distance2):
+    return distance1 > distance2 and 1.19 * distance2 < distance1
+
+def distance_smaller_other_distance_normal(distance1, distance2):
+    return distance1 < distance2 < 1.08 * distance1
+
+def distance_smaller_other_distance_abnormal(distance1, distance2):
+    return distance1 < distance2 and 1.08 * distance1 < distance2
