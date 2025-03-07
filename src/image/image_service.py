@@ -110,3 +110,13 @@ class ImageService:
 
     def draw_filled_contour_by_color(self, contour, image_to_draw_contour, color):
         cv.drawContours(image_to_draw_contour, [contour], -1, color, thickness=cv.FILLED)
+
+    def create_mini_image(self, grayscale_image, cent_x, cent_y):
+        rows, cols = grayscale_image.shape
+        new_width = int(cols / 3)
+        new_height = int(rows / 2)
+
+        from_x = int(cent_x - (new_width / 2))
+        from_y = int(cent_y - (new_height / 2))
+
+        return grayscale_image[from_y:from_y + new_height, from_x:from_x + new_width]

@@ -13,6 +13,7 @@ from src.ensembles.ensemble_methods import get_refinement_mask, get_combined_ima
 from src.image.image_service import ImageService
 from src.ui.averaging_types import AveragingTypes
 from src.utils.file_paths import FilePaths
+from src.utils.geometry import get_center_of_object
 
 
 class App:
@@ -526,8 +527,8 @@ class App:
                 self.micro_th_coefficients = [1.9, 1.7]
 
             self.__predict_step_1()
-            # cut_after_step_1()
-            # predict_step_2()
+            self.__cut_after_step_1()
+            self.__predict_step_2()
             # cut_after_step_2()
             # predict_step_3()
             # predict_step_4()
@@ -554,7 +555,8 @@ class App:
         for index, predictions_arr in enumerate(predictions):
             for prediction in predictions_arr:
                 if self.refinement_using_for_steps[self.STEP_1]:
-                    refinement_image = get_refinement_mask(self.image_service.resize_image(self.input_images[index], self.INPUT_SHAPE[:2]), prediction, 5)
+                    resized_input_image = self.image_service.resize_image(self.input_images[index], self.INPUT_SHAPE[:2])
+                    refinement_image = get_refinement_mask(resized_input_image, prediction, 5)
                     self.step_1_grayscale_predictions[index].append(refinement_image)
                 else:
                     self.step_1_grayscale_predictions[index].append(prediction)
@@ -593,6 +595,62 @@ class App:
                 avg_resized = self.image_service.resize_image(avg, (width, height))
                 self.step_1_avg.append(avg_resized)
 
+    def __cut_after_step_1(self):
+        for index, mask in enumerate(self.step_1_avg):
+            cent_x, cent_y = get_center_of_object(mask)
+            mini_image = self.image_service.create_mini_image(self.input_images[index], cent_x, cent_y)
+            self.step_1_cut.append(mini_image)
+
+    def __predict_step_2(self):
+        self.__init_step_2_ensemble()
+        x_test = self.image_service.resize_and_get_normalized_images_from_grayscale_images(self.step_1_cut, self.INPUT_SHAPE[:2])
+        predictions = self.step_2_ensemble.predict_and_get(x_test)
+
+        self.__clear_step_2_ensemble()
+
+        for index, predictions_arr in enumerate(predictions):
+            for prediction in predictions_arr:
+                if self.refinement_using_for_steps[self.STEP_2]:
+                    resized_input_image = self.image_service.resize_image(self.step_1_cut[index], self.INPUT_SHAPE[:2])
+                    refinement_image = get_refinement_mask(resized_input_image, prediction, 5)
+                    self.step_2_grayscale_predictions[index].append(refinement_image)
+                else:
+                    self.step_2_grayscale_predictions[index].append(prediction)
+
+
+        for index, predictions in enumerate(self.step_2_grayscale_predictions):
+            if self.averaging_modes_for_steps[self.STEP_2] == AveragingTypes.AVERAGING_THRESHOLD_1_2:
+                avg = get_combined_image_using_threshold_averaging(predictions, AveragingThresholdTypes.AVERAGING_THRESHOLD_1_2)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_1_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_2_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_2] == AveragingTypes.AVERAGING_THRESHOLD_2_3:
+                avg = get_combined_image_using_threshold_averaging(predictions, AveragingThresholdTypes.AVERAGING_THRESHOLD_2_3)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_1_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_2_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_2] == AveragingTypes.AVERAGING_SHAPE:
+                avg, _ = get_combined_image_using_shape_averaging(predictions)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_1_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_2_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_1] == AveragingTypes.AVERAGING_UNION:
+                avg = get_combined_image_using_union(predictions)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_1_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_2_avg.append(avg_resized)
+
     def __init_weights_paths(self):
         self.step_1_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_1)
         self.step_2_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_2)
@@ -626,5 +684,15 @@ class App:
 
     def __clear_step_1_ensemble(self):
         self.step_1_ensemble = None
+        K.clear_session()
+        gc.collect()
+
+    def __init_step_2_ensemble(self):
+        self.step_2_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES,
+                                        self.step_2_weights_file_paths.get_list_paths())
+        self.step_2_ensemble.create()
+
+    def __clear_step_2_ensemble(self):
+        self.step_2_ensemble = None
         K.clear_session()
         gc.collect()
