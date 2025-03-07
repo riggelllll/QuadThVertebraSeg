@@ -870,8 +870,6 @@ class App:
             mask_without_artefacts = self.image_service.delete_artefact_vertically(mask)
             self.middle_lines.append(self.get_middle_lines_after_extrapolation(mask_without_artefacts))
 
-            print(self.middle_lines)
-
     def get_middle_lines_after_extrapolation(self, image):
         contour = self.image_service.get_largest_contour_by_image(image)
 
@@ -996,6 +994,11 @@ class App:
             one_object_mask = self.image_service.get_image_with_largest_contour(mask)
             th11_center = get_center_of_object(one_object_mask)
             self.th_11_centers[index] = th11_center
+
+        print(self.th_8_centers)
+        print(self.th_9_centers)
+        print(self.th_10_centers)
+        print(self.th_11_centers)
 
     def __init_weights_paths(self):
         self.step_1_weights_file_paths.add_files_from_directory(self.WEIGHTS_STEP_1)

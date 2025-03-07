@@ -64,7 +64,7 @@ class ImageService:
         return array_to_np_array(normalized_images)
 
     def create_empty_grayscale_image(self, width, height):
-        return np.zeros((height, width), dtype=np.uint8)
+        return np.zeros((width, height), dtype=np.uint8)
 
     def create_empty_grayscale_image_by_image(self, image):
         return self.create_empty_grayscale_image(image.shape[0], image.shape[1])
