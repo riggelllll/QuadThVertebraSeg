@@ -45,7 +45,23 @@ class App:
     WEIGHTS_STEP_6 = "../weights/step_6"
     WEIGHTS_STEP_7 = "../weights/step_7"
 
-    OUTPUT_ROOT_FOLDER = "output"
+    OUTPUT_ROOT_FOLDER = "../output/"
+    OUTPUT_STEP_1_AVG_FOLDER = "step_1_avg/"
+    OUTPUT_STEP_1_CUT_FOLDER = "step_1_cut/"
+    OUTPUT_STEP_2_AVG_FOLDER = "step_2_avg/"
+    OUTPUT_STEP_2_CUT_FOLDER = "step_2_cut/"
+    OUTPUT_STEP_3_AVG_FOLDER = "step_3_avg/"
+    OUTPUT_STEP_4_AVG_FOLDER = "step_4_avg/"
+    OUTPUT_STEP_5_AVG_FOLDER = "step_5_avg/"
+    OUTPUT_STEP_6_AVG_FOLDER = "step_6_avg/"
+    OUTPUT_STEP_7_AVG_FOLDER = "step_7_avg/"
+    OUTPUT_STEP_8_AVG_FOLDER = "step_8_avg/"
+    OUTPUT_STEP_9_AVG_FOLDER = "step_9_avg/"
+    OUTPUT_STEP_10_AVG_FOLDER = "step_10_avg/"
+    OUTPUT_STEP_7_CUT_FOLDER = "step_7_cut/"
+    OUTPUT_STEP_8_CUT_FOLDER = "step_8_cut/"
+    OUTPUT_STEP_9_CUT_FOLDER = "step_9_cut/"
+    OUTPUT_STEP_10_CUT_FOLDER = "step_10_cut/"
 
     INPUT_SHAPE = (512, 512, 1)
     NUM_OF_CLASSES = 1
@@ -549,7 +565,7 @@ class App:
             self.__predict_step_9()
             self.__predict_step_10()
             # draw_middle_lines()
-            # save_images()
+            self.__save_images()
             self.__open_modal("Step 10 complete")
 
     def __predict_step_1(self):
@@ -1074,6 +1090,27 @@ class App:
                 height, width = self.step_10_cut[index].shape[:2]
                 avg_resized = self.image_service.resize_image(avg, (width, height))
                 self.step_10_avg.append(avg_resized)
+
+    def __save_images(self):
+        input_names = self.input_files.get_list_names()
+        for i in range(len(self.input_images)):
+            print(self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_1_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_1_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_1_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_1_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_1_CUT_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_2_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_2_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_2_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_2_CUT_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_3_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_3_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_4_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_4_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_5_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_5_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_6_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_6_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_7_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_7_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_8_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_8_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_9_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_9_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_10_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_10_AVG_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_7_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_7_CUT_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_8_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_8_CUT_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_9_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_9_CUT_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_10_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_10_CUT_FOLDER + input_names[i])
 
     def __get_middle_lines(self):
         for index, mask in enumerate(self.step_2_avg):
