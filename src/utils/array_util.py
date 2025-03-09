@@ -27,3 +27,6 @@ def split_into_2_arrays(arr):
     arr_right = arr[mid_index + 1: max_index + 1]
 
     return np.array(arr_left), np.array(arr_right)
+
+def array_to_string(arr):
+    return '\t'.join(map(str, arr))

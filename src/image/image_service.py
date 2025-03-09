@@ -103,6 +103,9 @@ class ImageService:
             self.draw_filled_contour(contour, res)
             return res
 
+    def draw_contour_by_color(self, contour, image_to_draw_contour, color):
+        cv.drawContours(image_to_draw_contour, [contour], 0, color, 1)
+
     def draw_filled_contour(self, contour, image_to_draw_contour):
         cv.drawContours(image_to_draw_contour, [contour], -1, (255, 255, 255), thickness=cv.FILLED)
 
@@ -260,3 +263,55 @@ class ImageService:
         # points = np.column_stack((x_values, y_values))
 
         return x_values, y_values
+
+    def get_number_of_white_pixels_in_box(self, box, grayscale):
+        x_min, y_min = np.min(box, axis=0)
+        x_max, y_max = np.max(box, axis=0)
+
+        white_pixel_count = 0
+        for y in range(y_min, y_max + 1):
+            for x in range(x_min, x_max + 1):
+                if y >= 511:
+                    y = 511
+                if x >= 511:
+                    x = 511
+
+                if cv.pointPolygonTest(box, (x, y), False) >= 0:
+                    if grayscale[y, x] == 255:
+                        white_pixel_count += 1
+
+        return white_pixel_count
+
+    def get_intersection_points_between_left_right_sides_and_contour(self, left_point, right_point, image, contour_color):
+        num_points = max(abs(right_point[0] - left_point[0]), abs(right_point[1] - left_point[1]))
+        x_values = np.linspace(left_point[0], right_point[0], num_points, dtype=int)
+        y_values = np.linspace(left_point[1], right_point[1], num_points, dtype=int)
+
+        intersection_points = []
+
+        for x, y in zip(x_values, y_values):
+            if x < image.shape[0] and y < image.shape[0]:
+                if image[y, x] == contour_color:
+                    intersection_points.append([x, y])
+
+        if len(intersection_points) == 0 or len(intersection_points) == 1:
+            return None, None
+        else:
+            return intersection_points[0], intersection_points[-1]
+
+    def get_intersection_point_between_left_right_sides_and_contour(self, left_point, right_point, image, contour_color):
+        num_points = max(abs(right_point[0] - left_point[0]), abs(right_point[1] - left_point[1]))
+        x_values = np.linspace(left_point[0], right_point[0], num_points, dtype=int)
+        y_values = np.linspace(left_point[1], right_point[1], num_points, dtype=int)
+
+        intersection_points = []
+
+        for x, y in zip(x_values, y_values):
+            if (image.shape[1] > x >= 0) and (image.shape[0] > y >= 0):
+                if image[y, x] == contour_color:
+                    intersection_points.append([x, y])
+
+        if len(intersection_points) == 0:
+            return None
+        else:
+            return intersection_points[-1]

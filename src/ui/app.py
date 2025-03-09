@@ -12,15 +12,17 @@ from src.ensembles.averaging_threshold_types import AveragingThresholdTypes
 from src.ensembles.ensemble import Ensemble
 from src.ensembles.ensemble_methods import get_refinement_mask, get_combined_image_using_threshold_averaging, \
     get_combined_image_using_union, get_combined_image_using_shape_averaging
-from src.image.colors import WHITE_COLOR
+from src.image.colors import WHITE_COLOR, BLUE_COLOR, RED_COLOR, GREY_COLOR, GREEN_COLOR
 from src.image.image_service import ImageService
 from src.ui.averaging_types import AveragingTypes
-from src.utils.array_util import split_into_2_arrays
+from src.utils.array_util import split_into_2_arrays, array_to_string
 from src.utils.file_paths import FilePaths
 from src.utils.geometry import get_center_of_object, calculate_distance, approximate_points_vertical, \
     vertical_extrapolation_down, vertical_extrapolation_top, closest_point, distance_bigger_other_distance_abnormal, \
     distance_bigger_other_distance_normal, distance_smaller_other_distance_abnormal, \
-    distance_smaller_other_distance_normal
+    distance_smaller_other_distance_normal, angle_between_segments, rotate_segment, calculate_new_point, \
+    get_perpendicular_line
+from src.utils.io import append_to_file
 
 
 class App:
@@ -62,6 +64,13 @@ class App:
     OUTPUT_STEP_8_CUT_FOLDER = "step_8_cut/"
     OUTPUT_STEP_9_CUT_FOLDER = "step_9_cut/"
     OUTPUT_STEP_10_CUT_FOLDER = "step_10_cut/"
+
+    OUTPUT_STEP_7_DIAGNOSTIC_FOLDER = "step_7_diagnostic/"
+    OUTPUT_STEP_8_DIAGNOSTIC_FOLDER = "step_8_diagnostic/"
+    OUTPUT_STEP_9_DIAGNOSTIC_FOLDER = "step_9_diagnostic/"
+    OUTPUT_STEP_10_DIAGNOSTIC_FOLDER = "step_10_diagnostic/"
+
+    OUTPUT_DIAGNOSTIC_FILE = "diagnostic_data.txt"
 
     INPUT_SHAPE = (512, 512, 1)
     NUM_OF_CLASSES = 1
@@ -128,6 +137,13 @@ class App:
         self.step_8_cut = []
         self.step_9_cut = []
         self.step_10_cut = []
+
+        self.step_7_diagnostic = []
+        self.step_8_diagnostic = []
+        self.step_9_diagnostic = []
+        self.step_10_diagnostic = []
+
+        self.diagnostic_data = []
 
         self.middle_lines = []
         self.th_8_centers = None
@@ -535,6 +551,13 @@ class App:
         self.step_9_cut.clear()
         self.step_10_cut.clear()
 
+        self.step_7_diagnostic.clear()
+        self.step_8_diagnostic.clear()
+        self.step_9_diagnostic.clear()
+        self.step_10_diagnostic.clear()
+
+        self.diagnostic_data.clear()
+
         self.middle_lines.clear()
         self.th_8_centers.clear()
         self.th_9_centers.clear()
@@ -563,8 +586,9 @@ class App:
             self.__predict_step_8()
             self.__predict_step_9()
             self.__predict_step_10()
-            # draw_middle_lines()
+            self.__get_diagnostic_images_and_data()
             self.__save_images()
+            self.__save_diagnostic_data()
             self.__open_modal("Step 10 complete")
 
     def __predict_step_1(self):
@@ -1109,6 +1133,299 @@ class App:
             self.image_service.save_image(self.step_8_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_8_CUT_FOLDER + input_names[i])
             self.image_service.save_image(self.step_9_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_9_CUT_FOLDER + input_names[i])
             self.image_service.save_image(self.step_10_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_10_CUT_FOLDER + input_names[i])
+
+            self.image_service.save_image(self.step_7_diagnostic[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_7_DIAGNOSTIC_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_8_diagnostic[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_8_DIAGNOSTIC_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_9_diagnostic[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_9_DIAGNOSTIC_FOLDER + input_names[i])
+            self.image_service.save_image(self.step_10_diagnostic[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_10_DIAGNOSTIC_FOLDER + input_names[i])
+
+    def __get_diagnostic_images_and_data(self):
+        image_names = self.input_files.get_list_names()
+
+        for i, grayscale in enumerate(self.step_7_avg):
+            image, text_data = self.__get_diagnostic_image_and_data(grayscale, image_names[i], "Th8")
+
+            self.step_7_diagnostic.append(image)
+            self.diagnostic_data.append(text_data)
+
+        for i, grayscale in enumerate(self.step_8_avg):
+            image, text_data = self.__get_diagnostic_image_and_data(grayscale, image_names[i], "Th9")
+
+            self.step_8_diagnostic.append(image)
+            self.diagnostic_data.append(text_data)
+
+        for i, grayscale in enumerate(self.step_9_avg):
+            image, text_data = self.__get_diagnostic_image_and_data(grayscale, image_names[i], "Th10")
+
+            self.step_9_diagnostic.append(image)
+            self.diagnostic_data.append(text_data)
+
+        for i, grayscale in enumerate(self.step_10_avg):
+            image, text_data = self.__get_diagnostic_image_and_data(grayscale, image_names[i], "Th11")
+
+            self.step_10_diagnostic.append(image)
+            self.diagnostic_data.append(text_data)
+
+    def __get_diagnostic_image_and_data(self, grayscale, image_name, vertebra_name):
+        contour = self.image_service.get_largest_contour_by_image(grayscale)
+
+        height, width = grayscale.shape[:2]
+
+        img_contour = self.image_service.create_empty_grayscale_image_by_image(grayscale)
+        img_debug_contour = self.image_service.create_empty_grayscale_image_by_image(grayscale)
+        img_contour = cv.drawContours(img_contour, [contour], 0, WHITE_COLOR, 3)
+        img_debug_contour = cv.drawContours(img_debug_contour, [contour], 0, WHITE_COLOR, 3)
+
+        rect = cv.minAreaRect(contour)
+        box_width, box_height = rect[1]
+        box_length = max(box_width, box_height)
+        box = cv.boxPoints(rect)
+        box = np.int0(box)
+
+        start_idx = np.argmin(np.sum(box, axis=1))
+        box = np.roll(box, -start_idx, axis=0)
+
+        new_point = [int(box[2][0] - box_length), box[2][1]]
+
+        angle_between_lines = angle_between_segments(box[3], box[2], new_point)
+        # angle_between_lines = -angle_between_lines
+
+        center = get_center_of_object(grayscale)
+        center_top_point = [center[0], int(center[1] + box_length / 2)]
+        center_bottom_point = [center[0], int(center[1] - box_length / 2)]
+
+        rotated_center_top_point, rotated_center_bottom_point = rotate_segment(center_top_point, center_bottom_point,
+                                                                               angle_between_lines)
+
+        # Getting 4 areas
+        # m - middle
+        # t - top
+        # r - right
+        # b - bottom
+        # l - left
+
+        m_t_b = ((box[0] + box[1]) / 2).astype(int)
+        m_b_b = ((box[2] + box[3]) / 2).astype(int)
+        l_m_b = ((box[0] + box[3]) / 2).astype(int)
+        r_m_b = ((box[1] + box[2]) / 2).astype(int)
+        c_c_b = ((m_t_b + m_b_b) / 2).astype(int)
+
+        l_t_b = box[0]
+        r_t_b = box[1]
+        r_b_b = box[2]
+        l_b_b = box[3]
+
+
+        is_wrong_angle = True if l_t_b[1] > r_t_b[1] else False
+
+        if is_wrong_angle:
+            angle_between_lines = -angle_between_lines
+
+        box1 = np.array([l_t_b, m_t_b, c_c_b, l_m_b], dtype=np.int32)
+        box2 = np.array([l_m_b, c_c_b, m_b_b, l_b_b], dtype=np.int32)
+        box3 = np.array([c_c_b, m_b_b, r_b_b, r_m_b], dtype=np.int32)
+        box4 = np.array([c_c_b, r_m_b, r_t_b, m_t_b], dtype=np.int32)
+
+        p1_area = self.image_service.get_number_of_white_pixels_in_box(box1, grayscale)
+        p2_area = self.image_service.get_number_of_white_pixels_in_box(box2, grayscale)
+        p3_area = self.image_service.get_number_of_white_pixels_in_box(box3, grayscale)
+        p4_area = self.image_service.get_number_of_white_pixels_in_box(box4, grayscale)
+
+        # Getting O hatch, O two hatches, O1, O2, O3, O4
+
+        F = self.image_service.get_intersection_point_between_left_right_sides_and_contour(c_c_b, m_t_b, img_contour, 255)
+        K = self.image_service.get_intersection_point_between_left_right_sides_and_contour(c_c_b, m_b_b, img_contour, 255)
+
+        F_C_distance = calculate_distance(F, c_c_b)
+        C_K_distance = calculate_distance(c_c_b, K)
+
+        if C_K_distance * 2 < F_C_distance:
+            K = m_b_b
+
+        o_one_hatch = ((F + c_c_b) / 2).astype(int)
+        o_two_hatch = ((K + c_c_b) / 2).astype(int)
+
+        o_1_distance = p1_area / calculate_distance(c_c_b, F)
+        o_2_distance = p2_area / calculate_distance(c_c_b, K)
+        o_3_distance = p3_area / calculate_distance(c_c_b, K)
+        o_4_distance = p4_area / calculate_distance(c_c_b, F)
+
+        o_1 = calculate_new_point(o_one_hatch, angle_between_lines, -o_1_distance)
+        o_2 = calculate_new_point(o_two_hatch, angle_between_lines, -o_2_distance)
+        o_3 = calculate_new_point(o_two_hatch, angle_between_lines, o_3_distance)
+        o_4 = calculate_new_point(o_one_hatch, angle_between_lines, o_4_distance)
+
+        # Getting S1, S2, S3, S4
+
+        s_1 = calculate_new_point(o_one_hatch, angle_between_lines, -o_1_distance * 1.6)
+        if s_1[0] < 0:
+            s_1[0] = s_1[0] + abs(s_1[0]) + 1
+        s_1 = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_one_hatch, s_1, img_contour, 255)
+
+        s_2 = calculate_new_point(o_two_hatch, angle_between_lines, -o_2_distance * 1.6)
+        s_2 = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_two_hatch, s_2, img_contour, 255)
+
+        s_3 = calculate_new_point(o_two_hatch, angle_between_lines, o_3_distance * 1.6)
+        s_3 = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_two_hatch, s_3, img_contour, 255)
+
+        s_4 = calculate_new_point(o_one_hatch, angle_between_lines, o_4_distance * 1.6)
+        s_4 = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_one_hatch, s_4, img_contour, 255)
+
+        # Getting P1, P2, P3, P4 heights
+        p1_height = p4_height = calculate_distance(F, c_c_b)
+        p2_height = p3_height = calculate_distance(K, c_c_b)
+
+        # Getting S1, S2, S3, S4 distances
+        if s_1 is None:
+            s_1_distance = 0
+        else:
+            s_1_distance = calculate_distance(o_one_hatch, s_1)
+
+        if s_2 is None:
+            s_2_distance = 0
+        else:
+            s_2_distance = calculate_distance(o_two_hatch, s_2)
+
+        if s_3 is None:
+            s_3_distance = 0
+        else:
+            s_3_distance = calculate_distance(o_two_hatch, s_3)
+
+        if s_4 is None:
+            s_4_distance = 0
+        else:
+            s_4_distance = calculate_distance(o_one_hatch, s_4)
+
+        # Getting A, B, C, D, F, K
+
+        eighty_percent = 0.8
+        seventy_five_percent = 0.75
+
+        A = 0
+        B = 0
+        C = 0
+        D = 0
+
+        F = self.image_service.get_intersection_point_between_left_right_sides_and_contour(c_c_b, m_t_b, img_contour, 255)
+        K = self.image_service.get_intersection_point_between_left_right_sides_and_contour(c_c_b, m_b_b, img_contour, 255)
+
+        # TODO если s_*_new или o_*_new не за пределами контура то точка на контуре не находится. Нужно увиличить  коэффициент dist_coeff
+        dist_coeff = 2.5
+
+        s_1_debug = None
+
+        # Part 6
+        if (s_1_distance < o_1_distance) and s_1_distance != 0:
+            s_1_new_distance = eighty_percent * s_1_distance
+            s_1_new = calculate_new_point(c_c_b, angle_between_lines, -s_1_new_distance)
+
+            s_1_debug = s_1_new
+            cv.circle(img_debug_contour, s_1_new, 3, (155, 155, 155), 3)
+            perpendicular_1, _ = get_perpendicular_line(c_c_b, s_1_new, s_1_new, p1_height * dist_coeff)
+            A = self.image_service.get_intersection_point_between_left_right_sides_and_contour(s_1_new, perpendicular_1, img_contour, 255)
+        else:
+            o_1_new_distance = eighty_percent * o_1_distance
+            o_1_new = calculate_new_point(c_c_b, angle_between_lines, -o_1_new_distance)
+
+            s_1_debug = o_1_new
+            cv.circle(img_debug_contour, o_1_new, 3, (155, 155, 155), 3)
+            perpendicular_1, _ = get_perpendicular_line(c_c_b, o_1_new, o_1_new, p1_height * dist_coeff)
+            A = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_1_new, perpendicular_1, img_contour, 255)
+
+        if (s_2_distance < o_2_distance) and s_2_distance != 0:
+            s_2_new_distance = eighty_percent * s_2_distance
+            s_2_new = calculate_new_point(c_c_b, angle_between_lines, -s_2_new_distance)
+            cv.circle(img_debug_contour, s_2_new, 3, (155, 155, 155), 3)
+            _, perpendicular_2 = get_perpendicular_line(c_c_b, s_2_new, s_2_new, p2_height * dist_coeff)
+            B = self.image_service.get_intersection_point_between_left_right_sides_and_contour(s_2_new, perpendicular_2, img_contour, 255)
+        else:
+            o_2_new_distance = eighty_percent * o_2_distance
+            o_2_new = calculate_new_point(c_c_b, angle_between_lines, -o_2_new_distance)
+            cv.circle(img_debug_contour, o_2_new, 3, (155, 155, 155), 3)
+            _, perpendicular_2 = get_perpendicular_line(c_c_b, o_2_new, o_2_new, p2_height * dist_coeff)
+            B = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_2_new, perpendicular_2, img_contour, 255)
+
+        if (s_3_distance < o_3_distance) and s_3_distance != 0:
+            s_3_new_distance = seventy_five_percent * s_3_distance
+            s_3_new = calculate_new_point(c_c_b, angle_between_lines, s_3_new_distance)
+            cv.circle(img_debug_contour, s_3_new, 3, (155, 155, 155), 3)
+            perpendicular_3, _ = get_perpendicular_line(c_c_b, s_3_new, s_3_new, p3_height * dist_coeff)
+            C = self.image_service.get_intersection_point_between_left_right_sides_and_contour(s_3_new, perpendicular_3, img_contour, 255)
+        else:
+            o_3_new_distance = seventy_five_percent * o_3_distance
+            o_3_new = calculate_new_point(c_c_b, angle_between_lines, o_3_new_distance)
+            cv.circle(img_debug_contour, o_3_new, 3, (155, 155, 155), 3)
+            perpendicular_3, _ = get_perpendicular_line(c_c_b, o_3_new, o_3_new, p3_height * dist_coeff)
+            C = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_3_new, perpendicular_3, img_contour, 255)
+
+        if (s_4_distance < o_4_distance) and s_4_distance:
+            s_4_new_distance = eighty_percent * s_4_distance
+            s_4_new = calculate_new_point(c_c_b, angle_between_lines, s_4_new_distance)
+            cv.circle(img_debug_contour, s_4_new, 3, (155, 155, 155), 3)
+            _, perpendicular_4 = get_perpendicular_line(c_c_b, s_4_new, s_4_new, p4_height * dist_coeff)
+            D = self.image_service.get_intersection_point_between_left_right_sides_and_contour(s_4_new, perpendicular_4, img_contour, 255)
+        else:
+            o_4_new_distance = eighty_percent * o_4_distance
+            o_4_new = calculate_new_point(c_c_b, angle_between_lines, o_4_new_distance)
+            cv.circle(img_debug_contour, o_4_new, 3, (155, 155, 155), 3)
+            _, perpendicular_4 = get_perpendicular_line(c_c_b, o_4_new, o_4_new, p4_height * dist_coeff)
+            D = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_4_new, perpendicular_4, img_contour, 255)
+
+        ##################
+        #################
+
+        cv.circle(img_debug_contour, s_1, 3, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, s_2, 3, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, s_3, 3, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, s_4, 3, (55, 55, 55), 3)
+
+        cv.circle(img_debug_contour, F, 3, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, K, 3, (55, 55, 55), 3)
+
+        cv.circle(img_debug_contour, perpendicular_1, 6, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, perpendicular_2, 6, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, perpendicular_3, 6, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, perpendicular_4, 6, (55, 55, 55), 3)
+
+        cv.circle(img_debug_contour, A, 3, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, B, 3, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, C, 3, (55, 55, 55), 3)
+        cv.circle(img_debug_contour, D, 3, (55, 55, 55), 3)
+
+        # show_image(img_debug_contour)
+
+        # Drawing
+        img = self.image_service.grayscale_to_rgb(grayscale)
+
+        cv.line(img, A, B, BLUE_COLOR, 2)
+        cv.line(img, F, K, RED_COLOR, 2)
+        cv.line(img, C, D, GREEN_COLOR, 2)
+
+        try:
+            left_distance = calculate_distance(A, B)
+            middle_distance = calculate_distance(F, K)
+            right_distance = calculate_distance(C, D)
+            ap = left_distance / right_distance
+            mp = middle_distance / right_distance
+        except:
+            left_distance = 0
+            middle_distance = 0
+            right_distance = 0
+            ap = 0
+            mp = 0
+
+        data = [image_name, vertebra_name, left_distance, middle_distance, right_distance, ap, mp]
+
+        return img, data
+
+    def __save_diagnostic_data(self):
+        init_str = "Name Vertebrae AVH MVH PVH AVH/PVH MVH/ PVH"
+        append_to_file(self.OUTPUT_ROOT_FOLDER + self.OUTPUT_DIAGNOSTIC_FILE, init_str)
+
+        for s in self.diagnostic_data:
+            data = array_to_string(s)
+            append_to_file(self.OUTPUT_ROOT_FOLDER + self.OUTPUT_DIAGNOSTIC_FILE, data)
+
 
     def __get_middle_lines(self):
         for index, mask in enumerate(self.step_2_avg):
