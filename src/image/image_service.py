@@ -8,9 +8,6 @@ from src.utils.array_util import array_to_np_array
 
 class ImageService:
 
-    def __init__(self):
-        print("Init")
-
     def load_grayscale_image(self, path):
         return cv.imread(path, cv.IMREAD_GRAYSCALE)
 

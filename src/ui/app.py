@@ -494,7 +494,6 @@ class App:
 
     def __save_entry_values_command(self):
         self.micro_th_coefficients = [entry.get() for entry in self.micro_th_coefficients]
-        print("Saved values:", self.micro_th_coefficients)  # Выводим сохраненные значения в консоль
 
     def __close_app_command(self):
         self.root.destroy()
@@ -1094,7 +1093,6 @@ class App:
     def __save_images(self):
         input_names = self.input_files.get_list_names()
         for i in range(len(self.input_images)):
-            print(self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_1_AVG_FOLDER + input_names[i])
             self.image_service.save_image(self.step_1_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_1_AVG_FOLDER + input_names[i])
             self.image_service.save_image(self.step_1_cut[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_1_CUT_FOLDER + input_names[i])
             self.image_service.save_image(self.step_2_avg[i], self.OUTPUT_ROOT_FOLDER + self.OUTPUT_STEP_2_AVG_FOLDER + input_names[i])
