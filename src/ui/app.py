@@ -544,7 +544,7 @@ class App:
             self.__get_middle_lines()
             self.__get_vertebrae_centers_of_mass()
             self.__check_vertebrae_center_of_mass_correction_and_cut_micro()
-            # predict_step_7()
+            self.__predict_step_7()
             # predict_step_8()
             # predict_step_9()
             # predict_step_10()
@@ -866,6 +866,58 @@ class App:
                 height, width = self.step_2_cut[index].shape[:2]
                 avg_resized = self.image_service.resize_image(avg, (width, height))
                 self.step_6_avg.append(avg_resized)
+
+    def __predict_step_7(self):
+        self.__init_step_7_ensemble()
+        x_test = self.image_service.resize_and_get_normalized_images_from_grayscale_images(self.step_7_cut,
+                                                                                           self.INPUT_SHAPE[:2])
+        predictions = self.step_7_ensemble.predict_and_get(x_test)
+
+        self.__clear_step_7_ensemble()
+
+        for index, predictions_arr in enumerate(predictions):
+            for prediction in predictions_arr:
+                if self.refinement_using_for_steps[self.STEP_7]:
+                    resized_input_image = self.image_service.resize_image(self.step_7_cut[index], self.INPUT_SHAPE[:2])
+                    refinement_image = get_refinement_mask(resized_input_image, prediction, 5)
+                    self.step_7_grayscale_predictions[index].append(refinement_image)
+                else:
+                    self.step_7_grayscale_predictions[index].append(prediction)
+
+        for index, predictions in enumerate(self.step_7_grayscale_predictions):
+            if self.averaging_modes_for_steps[self.STEP_7] == AveragingTypes.AVERAGING_THRESHOLD_1_2:
+                avg = get_combined_image_using_threshold_averaging(predictions,
+                                                                   AveragingThresholdTypes.AVERAGING_THRESHOLD_1_2)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_7_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_7_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_7] == AveragingTypes.AVERAGING_THRESHOLD_2_3:
+                avg = get_combined_image_using_threshold_averaging(predictions,
+                                                                   AveragingThresholdTypes.AVERAGING_THRESHOLD_2_3)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_7_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_7_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_7] == AveragingTypes.AVERAGING_SHAPE:
+                avg, _ = get_combined_image_using_shape_averaging(predictions)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_7_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_7_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_7] == AveragingTypes.AVERAGING_UNION:
+                avg = get_combined_image_using_union(predictions)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_7_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_7_avg.append(avg_resized)
 
     def __get_middle_lines(self):
         for index, mask in enumerate(self.step_2_avg):
@@ -1406,5 +1458,45 @@ class App:
 
     def __clear_step_6_ensemble(self):
         self.step_6_ensemble = None
+        K.clear_session()
+        gc.collect()
+
+    def __init_step_7_ensemble(self):
+        self.step_7_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES,
+                                        self.step_7_weights_file_paths.get_list_paths())
+        self.step_7_ensemble.create()
+
+    def __clear_step_7_ensemble(self):
+        self.step_7_ensemble = None
+        K.clear_session()
+        gc.collect()
+
+    def __init_step_8_ensemble(self):
+        self.step_8_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES,
+                                        self.step_7_weights_file_paths.get_list_paths())
+        self.step_8_ensemble.create()
+
+    def __clear_step_8_ensemble(self):
+        self.step_8_ensemble = None
+        K.clear_session()
+        gc.collect()
+
+    def __init_step_9_ensemble(self):
+        self.step_9_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES,
+                                        self.step_7_weights_file_paths.get_list_paths())
+        self.step_9_ensemble.create()
+
+    def __clear_step_9_ensemble(self):
+        self.step_9_ensemble = None
+        K.clear_session()
+        gc.collect()
+
+    def __init_step_10_ensemble(self):
+        self.step_10_ensemble = Ensemble(self.NUM_MODELS_IN_ENSEMBLE, self.INPUT_SHAPE, self.NUM_OF_CLASSES,
+                                        self.step_7_weights_file_paths.get_list_paths())
+        self.step_10_ensemble.create()
+
+    def __clear_step_10_ensemble(self):
+        self.step_10_ensemble = None
         K.clear_session()
         gc.collect()
