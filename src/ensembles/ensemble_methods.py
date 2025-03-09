@@ -4,7 +4,6 @@ import numpy as np
 from src.ensembles.averaging_threshold_types import AveragingThresholdTypes
 from src.image.image_service import ImageService
 
-
 def get_combined_image_using_union(masks):
     united_mask = masks[0]
     for i in range(1, len(masks)):
@@ -13,8 +12,6 @@ def get_combined_image_using_union(masks):
     return united_mask
 
 def get_combined_images_using_threshold_averaging(mask_arrays, threshold: AveragingThresholdTypes):
-    # Input - array contains arrays of grayscale masks
-    # Output - array of grayscale images
     res = []
 
     for masks in mask_arrays:
@@ -24,8 +21,6 @@ def get_combined_images_using_threshold_averaging(mask_arrays, threshold: Averag
     return res
 
 def get_combined_image_using_threshold_averaging(masks, threshold: AveragingThresholdTypes):
-    # Input - grayscale masks
-    # Output - grayscale image
 
     avg_mask = np.mean(masks, axis=0)
     avg = (avg_mask > threshold.value).astype(np.uint8) * 255
@@ -91,7 +86,6 @@ def get_refinement_mask(image, mask, kernel_size=3, iterations=2):
                             new_contour.append([[i, j]])
                             found = True
                             break
-
                 if found:
                     break
                 else:

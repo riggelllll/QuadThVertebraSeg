@@ -3,7 +3,6 @@ from keras.layers import Input, Conv2D, BatchNormalization, Activation, MaxPooli
     concatenate
 from tensorflow import keras
 
-
 class Model:
     def __init__(self, input_shape, num_classes):
         self.__model = None

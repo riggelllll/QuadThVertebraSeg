@@ -1,11 +1,9 @@
 import gc
 from keras import backend as K
-import numpy as np
 
 from src.image.image_service import ImageService
 from src.model.model import Model
 from src.utils.array_util import merge_arrays
-
 
 class Ensemble:
     def __init__(self, number_of_models, model_shape, num_of_classes, paths_of_weights):

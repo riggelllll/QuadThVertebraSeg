@@ -74,13 +74,8 @@ class App:
 
     INPUT_SHAPE = (512, 512, 1)
     NUM_OF_CLASSES = 1
-
     NUM_MODELS_IN_ENSEMBLE = 10
-
-
     INDEX_DISTANCE_COEFFICIENT = 2.5
-
-
 
     def __init__(self, window_width, window_height) -> None:
         self.window_width = window_width
@@ -1169,8 +1164,6 @@ class App:
     def __get_diagnostic_image_and_data(self, grayscale, image_name, vertebra_name):
         contour = self.image_service.get_largest_contour_by_image(grayscale)
 
-        height, width = grayscale.shape[:2]
-
         img_contour = self.image_service.create_empty_grayscale_image_by_image(grayscale)
         img_debug_contour = self.image_service.create_empty_grayscale_image_by_image(grayscale)
         img_contour = cv.drawContours(img_contour, [contour], 0, WHITE_COLOR, 3)
@@ -1188,21 +1181,10 @@ class App:
         new_point = [int(box[2][0] - box_length), box[2][1]]
 
         angle_between_lines = angle_between_segments(box[3], box[2], new_point)
-        # angle_between_lines = -angle_between_lines
 
         center = get_center_of_object(grayscale)
         center_top_point = [center[0], int(center[1] + box_length / 2)]
         center_bottom_point = [center[0], int(center[1] - box_length / 2)]
-
-        rotated_center_top_point, rotated_center_bottom_point = rotate_segment(center_top_point, center_bottom_point,
-                                                                               angle_between_lines)
-
-        # Getting 4 areas
-        # m - middle
-        # t - top
-        # r - right
-        # b - bottom
-        # l - left
 
         m_t_b = ((box[0] + box[1]) / 2).astype(int)
         m_b_b = ((box[2] + box[3]) / 2).astype(int)
@@ -1231,7 +1213,6 @@ class App:
         p3_area = self.image_service.get_number_of_white_pixels_in_box(box3, grayscale)
         p4_area = self.image_service.get_number_of_white_pixels_in_box(box4, grayscale)
 
-        # Getting O hatch, O two hatches, O1, O2, O3, O4
 
         F = self.image_service.get_intersection_point_between_left_right_sides_and_contour(c_c_b, m_t_b, img_contour, 255)
         K = self.image_service.get_intersection_point_between_left_right_sides_and_contour(c_c_b, m_b_b, img_contour, 255)
@@ -1250,13 +1231,6 @@ class App:
         o_3_distance = p3_area / calculate_distance(c_c_b, K)
         o_4_distance = p4_area / calculate_distance(c_c_b, F)
 
-        o_1 = calculate_new_point(o_one_hatch, angle_between_lines, -o_1_distance)
-        o_2 = calculate_new_point(o_two_hatch, angle_between_lines, -o_2_distance)
-        o_3 = calculate_new_point(o_two_hatch, angle_between_lines, o_3_distance)
-        o_4 = calculate_new_point(o_one_hatch, angle_between_lines, o_4_distance)
-
-        # Getting S1, S2, S3, S4
-
         s_1 = calculate_new_point(o_one_hatch, angle_between_lines, -o_1_distance * 1.6)
         if s_1[0] < 0:
             s_1[0] = s_1[0] + abs(s_1[0]) + 1
@@ -1271,11 +1245,9 @@ class App:
         s_4 = calculate_new_point(o_one_hatch, angle_between_lines, o_4_distance * 1.6)
         s_4 = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_one_hatch, s_4, img_contour, 255)
 
-        # Getting P1, P2, P3, P4 heights
         p1_height = p4_height = calculate_distance(F, c_c_b)
         p2_height = p3_height = calculate_distance(K, c_c_b)
 
-        # Getting S1, S2, S3, S4 distances
         if s_1 is None:
             s_1_distance = 0
         else:
@@ -1296,8 +1268,6 @@ class App:
         else:
             s_4_distance = calculate_distance(o_one_hatch, s_4)
 
-        # Getting A, B, C, D, F, K
-
         eighty_percent = 0.8
         seventy_five_percent = 0.75
 
@@ -1309,17 +1279,14 @@ class App:
         F = self.image_service.get_intersection_point_between_left_right_sides_and_contour(c_c_b, m_t_b, img_contour, 255)
         K = self.image_service.get_intersection_point_between_left_right_sides_and_contour(c_c_b, m_b_b, img_contour, 255)
 
-        # TODO если s_*_new или o_*_new не за пределами контура то точка на контуре не находится. Нужно увиличить  коэффициент dist_coeff
         dist_coeff = 2.5
 
-        s_1_debug = None
 
         # Part 6
         if (s_1_distance < o_1_distance) and s_1_distance != 0:
             s_1_new_distance = eighty_percent * s_1_distance
             s_1_new = calculate_new_point(c_c_b, angle_between_lines, -s_1_new_distance)
 
-            s_1_debug = s_1_new
             cv.circle(img_debug_contour, s_1_new, 3, (155, 155, 155), 3)
             perpendicular_1, _ = get_perpendicular_line(c_c_b, s_1_new, s_1_new, p1_height * dist_coeff)
             A = self.image_service.get_intersection_point_between_left_right_sides_and_contour(s_1_new, perpendicular_1, img_contour, 255)
@@ -1327,7 +1294,6 @@ class App:
             o_1_new_distance = eighty_percent * o_1_distance
             o_1_new = calculate_new_point(c_c_b, angle_between_lines, -o_1_new_distance)
 
-            s_1_debug = o_1_new
             cv.circle(img_debug_contour, o_1_new, 3, (155, 155, 155), 3)
             perpendicular_1, _ = get_perpendicular_line(c_c_b, o_1_new, o_1_new, p1_height * dist_coeff)
             A = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_1_new, perpendicular_1, img_contour, 255)
@@ -1371,8 +1337,6 @@ class App:
             _, perpendicular_4 = get_perpendicular_line(c_c_b, o_4_new, o_4_new, p4_height * dist_coeff)
             D = self.image_service.get_intersection_point_between_left_right_sides_and_contour(o_4_new, perpendicular_4, img_contour, 255)
 
-        ##################
-        #################
 
         cv.circle(img_debug_contour, s_1, 3, (55, 55, 55), 3)
         cv.circle(img_debug_contour, s_2, 3, (55, 55, 55), 3)
@@ -1392,9 +1356,6 @@ class App:
         cv.circle(img_debug_contour, C, 3, (55, 55, 55), 3)
         cv.circle(img_debug_contour, D, 3, (55, 55, 55), 3)
 
-        # show_image(img_debug_contour)
-
-        # Drawing
         img = self.image_service.grayscale_to_rgb(grayscale)
 
         cv.line(img, A, B, BLUE_COLOR, 2)
@@ -1626,7 +1587,6 @@ class App:
                 new_distance_2 = th10_th9_distance
                 new_distance_3 = th9_th8_distance
 
-                # Move vertebrae horizontally
                 th8_new_center = closest_point(th8_new_center, spine_line)
                 th9_new_center = closest_point(th9_new_center, spine_line)
                 th10_new_center = closest_point(th10_new_center, spine_line)
@@ -1752,7 +1712,6 @@ class App:
 
                 th8_center = th8_new
 
-        # Case 10 missing
 
         # Case 11
         elif distance_smaller_other_distance_abnormal(distance_1,
@@ -1789,11 +1748,6 @@ class App:
                 th9_center = th9_new
                 th8_center = th8_new
 
-
-
-
-
-        # Case 12
 
         # Case 13
         elif distance_smaller_other_distance_abnormal(distance_1, distance_2) and distance_bigger_other_distance_normal(

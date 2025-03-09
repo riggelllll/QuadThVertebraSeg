@@ -1,12 +1,9 @@
 import math
-
 import cv2 as cv
 import numpy as np
 
-
 class CenterOFObjectNotFound(Exception):
     pass
-
 
 def get_center_of_object(grayscale_image):
     _, binary = cv.threshold(grayscale_image, 1, 255, cv.THRESH_BINARY)
