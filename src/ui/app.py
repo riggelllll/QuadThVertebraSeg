@@ -546,7 +546,7 @@ class App:
             self.__check_vertebrae_center_of_mass_correction_and_cut_micro()
             self.__predict_step_7()
             self.__predict_step_8()
-            # predict_step_9()
+            self.__predict_step_9()
             # predict_step_10()
             # draw_middle_lines()
             # save_images()
@@ -970,6 +970,58 @@ class App:
                 height, width = self.step_8_cut[index].shape[:2]
                 avg_resized = self.image_service.resize_image(avg, (width, height))
                 self.step_8_avg.append(avg_resized)
+
+    def __predict_step_9(self):
+        self.__init_step_9_ensemble()
+        x_test = self.image_service.resize_and_get_normalized_images_from_grayscale_images(self.step_9_cut,
+                                                                                           self.INPUT_SHAPE[:2])
+        predictions = self.step_9_ensemble.predict_and_get(x_test)
+
+        self.__clear_step_9_ensemble()
+
+        for index, predictions_arr in enumerate(predictions):
+            for prediction in predictions_arr:
+                if self.refinement_using_for_steps[self.STEP_7]:
+                    resized_input_image = self.image_service.resize_image(self.step_9_cut[index], self.INPUT_SHAPE[:2])
+                    refinement_image = get_refinement_mask(resized_input_image, prediction, 5)
+                    self.step_9_grayscale_predictions[index].append(refinement_image)
+                else:
+                    self.step_9_grayscale_predictions[index].append(prediction)
+
+        for index, predictions in enumerate(self.step_9_grayscale_predictions):
+            if self.averaging_modes_for_steps[self.STEP_7] == AveragingTypes.AVERAGING_THRESHOLD_1_2:
+                avg = get_combined_image_using_threshold_averaging(predictions,
+                                                                   AveragingThresholdTypes.AVERAGING_THRESHOLD_1_2)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_9_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_9_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_7] == AveragingTypes.AVERAGING_THRESHOLD_2_3:
+                avg = get_combined_image_using_threshold_averaging(predictions,
+                                                                   AveragingThresholdTypes.AVERAGING_THRESHOLD_2_3)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_9_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_9_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_7] == AveragingTypes.AVERAGING_SHAPE:
+                avg, _ = get_combined_image_using_shape_averaging(predictions)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_9_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_9_avg.append(avg_resized)
+
+            elif self.averaging_modes_for_steps[self.STEP_7] == AveragingTypes.AVERAGING_UNION:
+                avg = get_combined_image_using_union(predictions)
+                avg = self.image_service.get_image_with_largest_contour(avg)
+
+                height, width = self.step_9_cut[index].shape[:2]
+                avg_resized = self.image_service.resize_image(avg, (width, height))
+                self.step_9_avg.append(avg_resized)
 
     def __get_middle_lines(self):
         for index, mask in enumerate(self.step_2_avg):
