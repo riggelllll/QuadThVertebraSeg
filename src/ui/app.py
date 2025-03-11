@@ -213,7 +213,7 @@ class App:
 
 
     def __create_main_window(self):
-        self.root.title("QuadVertebraSeg")
+        self.root.title("QuadThVertebraEnsSeg")
         self.root.geometry(f"{self.window_width}x{self.window_height}")
 
     def __create_menus(self):
