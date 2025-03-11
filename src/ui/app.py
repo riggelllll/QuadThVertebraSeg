@@ -3,16 +3,16 @@ import os
 import tkinter as tk
 from tkinter import Menu, filedialog
 
-from PIL import Image, ImageTk
-from keras import backend as K
 import cv2 as cv
 import numpy as np
+from PIL import Image, ImageTk
+from keras import backend as K
 
 from src.ensembles.averaging_threshold_types import AveragingThresholdTypes
 from src.ensembles.ensemble import Ensemble
 from src.ensembles.ensemble_methods import get_refinement_mask, get_combined_image_using_threshold_averaging, \
     get_combined_image_using_union, get_combined_image_using_shape_averaging
-from src.image.colors import WHITE_COLOR, BLUE_COLOR, RED_COLOR, GREY_COLOR, GREEN_COLOR
+from src.image.colors import WHITE_COLOR, BLUE_COLOR, RED_COLOR, GREEN_COLOR
 from src.image.image_service import ImageService
 from src.ui.averaging_types import AveragingTypes
 from src.utils.array_util import split_into_2_arrays, array_to_string
@@ -20,7 +20,7 @@ from src.utils.file_paths import FilePaths
 from src.utils.geometry import get_center_of_object, calculate_distance, approximate_points_vertical, \
     vertical_extrapolation_down, vertical_extrapolation_top, closest_point, distance_bigger_other_distance_abnormal, \
     distance_bigger_other_distance_normal, distance_smaller_other_distance_abnormal, \
-    distance_smaller_other_distance_normal, angle_between_segments, rotate_segment, calculate_new_point, \
+    distance_smaller_other_distance_normal, angle_between_segments, calculate_new_point, \
     get_perpendicular_line
 from src.utils.io import append_to_file
 
