@@ -1,6 +1,6 @@
-# VertebraSeg
+# QuadThVertebraSeg
 
-VertebraSeg is a Python UI app created to determine diagnostic parameters of the vertebrae.
+QuadThVertebraSeg is a Python UI app created to determine diagnostic parameters of the vertebrae.
 
 ## Installation
 
